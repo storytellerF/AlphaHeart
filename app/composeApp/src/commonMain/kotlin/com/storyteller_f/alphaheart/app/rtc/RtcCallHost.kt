@@ -40,6 +40,8 @@ internal data class RtcParticipant(
     val audioMuted: Boolean = false,
     val videoMuted: Boolean = false,
     val connection: RtcConnectionState = RtcConnectionState.Connecting,
+    val audioLevel: Int = 0,
+    val localAudioLevel: Int = 0,
 )
 
 internal sealed interface RtcCallState {
@@ -52,8 +54,10 @@ internal sealed interface RtcCallState {
         val participants: ImmutableList<RtcParticipant> = persistentListOf(),
         val audioMuted: Boolean = false,
         val videoMuted: Boolean = false,
-        val mediaFailed: Boolean = false,
-    ) : RtcCallState
+        val mediaFailure: Throwable? = null,
+    ) : RtcCallState {
+        val mediaFailed: Boolean get() = mediaFailure != null
+    }
 }
 
 internal enum class RtcCallEffect { Left }
@@ -171,7 +175,7 @@ internal class RtcCallHost(
                 try {
                     val updated = change(active)
                     if ((mutableState.value as? RtcCallState.Active)?.media === active.media) {
-                        mutableState.value = updated.copy(participants = activeParticipants(), mediaFailed = false)
+                        mutableState.value = updated.copy(participants = activeParticipants(), mediaFailure = null)
                         publishMediaState()
                     }
                 } catch (cancelled: CancellationException) {
@@ -184,7 +188,7 @@ internal class RtcCallHost(
                                 participants = activeParticipants(),
                                 localVideo = active.media.video,
                                 videoMuted = active.videoMuted || active.media.video == null,
-                                mediaFailed = true,
+                                mediaFailure = failure,
                             )
                     }
                 }
@@ -285,6 +289,13 @@ internal class RtcCallHost(
                                 updateParticipant(
                                     uid,
                                 ) { it.copy(video = video) }
+                            }
+                        }
+                    },
+                    audioLevel = { local, remote ->
+                        scope.launch {
+                            if (current == generation && peerIdentities[uid] === identity) {
+                                updateParticipant(uid) { it.copy(audioLevel = remote, localAudioLevel = local) }
                             }
                         }
                     },

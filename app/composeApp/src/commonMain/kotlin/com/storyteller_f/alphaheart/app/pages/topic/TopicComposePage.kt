@@ -4,32 +4,29 @@
 
 package com.storyteller_f.alphaheart.app.pages.topic
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,34 +34,55 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.storyteller_f.alphaheart.app.LocalGlobalDialog
 import com.storyteller_f.alphaheart.app.LocalUserInfo
 import com.storyteller_f.alphaheart.app.Res
+import com.storyteller_f.alphaheart.app.add_attachment
 import com.storyteller_f.alphaheart.app.common.MarkdownMediasViewModel
 import com.storyteller_f.alphaheart.app.common.OnTopicCreated
 import com.storyteller_f.alphaheart.app.common.createRoomViewModel
+import com.storyteller_f.alphaheart.app.common.createTopicViewModel
 import com.storyteller_f.alphaheart.app.common.getMarkdownMediasViewModel
 import com.storyteller_f.alphaheart.app.components.AppTopicContentView
+import com.storyteller_f.alphaheart.app.components.block.BlockEditor
+import com.storyteller_f.alphaheart.app.components.block.BlockToolbar
+import com.storyteller_f.alphaheart.app.components.block.rememberBlockEditorState
+import com.storyteller_f.alphaheart.app.compose_topic
+import com.storyteller_f.alphaheart.app.composer_readonly
+import com.storyteller_f.alphaheart.app.content_blocks
+import com.storyteller_f.alphaheart.app.editor_source
 import com.storyteller_f.alphaheart.app.input_is_empty
+import com.storyteller_f.alphaheart.app.media.insertContent
 import com.storyteller_f.alphaheart.app.pages.AdaptiveEditorLayout
+import com.storyteller_f.alphaheart.app.pages.ReadingPageToolbar
 import com.storyteller_f.alphaheart.app.pages.community.CommunityTopicContent
 import com.storyteller_f.alphaheart.app.pages.room.RoomSendButton
+import com.storyteller_f.alphaheart.app.pages.search.SearchScopeIdentity
+import com.storyteller_f.alphaheart.app.pages.search.searchScopeName
+import com.storyteller_f.alphaheart.app.parent_topic_load_failed_retry
 import com.storyteller_f.alphaheart.app.preview
-import com.storyteller_f.alphaheart.app.raw
 import com.storyteller_f.alphaheart.app.submit
+import com.storyteller_f.alphaheart.app.topic.TopicComposeData
+import com.storyteller_f.alphaheart.app.topic.TopicEditorAccess
+import com.storyteller_f.alphaheart.app.topic.composeCommunityId
+import com.storyteller_f.alphaheart.app.topic.topicComposeScope
+import com.storyteller_f.alphaheart.app.topic.topicEditorAccess
 import com.storyteller_f.alphaheart.client.compose_core.components.CustomAlertDialog
-import com.storyteller_f.alphaheart.client.compose_core.components.LocalTopicContentFonts
-import com.storyteller_f.alphaheart.client.compose_core.components.block.BlockEditor
-import com.storyteller_f.alphaheart.client.compose_core.components.block.BlockToolbar
-import com.storyteller_f.alphaheart.client.compose_core.components.block.rememberBlockEditorState
-import com.storyteller_f.alphaheart.client.compose_core.components.emitEvent
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingIconButton
 import com.storyteller_f.alphaheart.client.compose_core.components.rememberAlertDialogController
-import com.storyteller_f.alphaheart.client.compose_core.components.request
-import com.storyteller_f.alphaheart.client.compose_core.components.safeArea
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.tasks.CustomAlertDialogController
+import com.storyteller_f.alphaheart.client.compose_core.tasks.emitEvent
+import com.storyteller_f.alphaheart.client.compose_core.tasks.request
+import com.storyteller_f.alphaheart.client.compose_core.theme.LocalTopicContentFonts
+import com.storyteller_f.alphaheart.client.compose_core.theme.safeArea
 import com.storyteller_f.alphaheart.client.compose_core.utils.appiumSemantics
+import com.storyteller_f.alphaheart.client.core.LoadingState
 import com.storyteller_f.alphaheart.client.core.createTopic
 import com.storyteller_f.result.onSuccess
 import com.storyteller_f.shared.model.TopicContent
@@ -74,53 +92,18 @@ import com.storyteller_f.shared.obj.ob
 import com.storyteller_f.shared.type.ObjectType
 import com.storyteller_f.shared.type.PrimaryKey
 import com.storyteller_f.shared.type.UserStatus
-import io.github.aakira.napier.Napier
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
-sealed interface TopicComposeData {
-    fun getMediaTarget(): ObjectTuple?
-    fun getParent(): ObjectTuple
-
-    data class PublicRoom(val roomId: PrimaryKey, val communityId: PrimaryKey, val parentTuple: ObjectTuple) :
-        TopicComposeData {
-        override fun getMediaTarget(): ObjectTuple? = null
-
-        override fun getParent() = parentTuple
-    }
-
-    data class PrivateRoom(val roomId: PrimaryKey, val parentTuple: ObjectTuple) : TopicComposeData {
-        override fun getMediaTarget(): ObjectTuple = roomId ob ObjectType.ROOM
-
-        override fun getParent() = parentTuple
-    }
-
-    data class User(val uid: PrimaryKey, val objectTuple: ObjectTuple) : TopicComposeData {
-        override fun getMediaTarget(): ObjectTuple? = null
-
-        override fun getParent() = objectTuple
-    }
-
-    data class Community(val communityId: PrimaryKey, val objectTuple: ObjectTuple) : TopicComposeData {
-        override fun getMediaTarget(): ObjectTuple? = null
-
-        override fun getParent(): ObjectTuple = objectTuple
-    }
-}
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingIcon as Icon
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTab as Tab
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTextButton as TextButton
 
 @Composable
 fun TopicComposePage(data: TopicComposeData, backPrePage: () -> Unit) {
     val myInfo = LocalUserInfo.current ?: return
     TopicComposeScaffold(data, data.getMediaTarget() ?: myInfo.id ob ObjectType.USER, backPrePage)
 }
-
-internal fun composeCommunityId(data: TopicComposeData): PrimaryKey? =
-    when (data) {
-        is TopicComposeData.Community -> data.communityId
-        is TopicComposeData.PublicRoom -> data.communityId
-        is TopicComposeData.PrivateRoom, is TopicComposeData.User -> null
-    }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,34 +115,62 @@ private fun TopicComposeScaffold(data: TopicComposeData, mediaTarget: ObjectTupl
         mutableStateOf(false)
     }
     Scaffold(topBar = {
-        TopAppBar({
-        }, navigationIcon = {
-            IconButton(onClick = {
-                showSheet = true
-            }) {
-                Icon(Icons.Filled.PermMedia, contentDescription = null)
-            }
-        }, actions = {
-            TopicComposeSubmitButton(input, data) {
-                input = ""
-                backPrePage()
-            }
-        })
+        val scope = topicComposeScope(data)
+        ReadingPageToolbar(
+            stringResource(Res.string.compose_topic),
+            subtitle = searchScopeName(scope),
+            leading = { SearchScopeIdentity(scope, interactive = true) },
+            showAccount = false,
+        )
     }) { paddingValues ->
         val direction = LocalLayoutDirection.current
         Column(modifier = Modifier.safeArea(paddingValues, direction)) {
-            TopicComposeInternal(input, mediaTarget, data) {
-                input = it
+            TopicComposeInternal(input, mediaTarget, data, { showSheet = true }, { input = it }) {
+                TopicComposeAction(input, data) {
+                    input = ""
+                    backPrePage()
+                }
             }
         }
     }
-    val sheetState = rememberModalBottomSheetState()
-    FilePicker(showSheet, sheetState, mediaTarget, onClickItems = { info ->
+    FilePicker(showSheet, mediaTarget, onClickItems = { info ->
+        showSheet = false
         insertContent(info.first(), input) {
             input = it
         }
     }) {
         showSheet = false
+    }
+}
+
+@Composable
+private fun TopicComposeAction(input: String, data: TopicComposeData, onSent: () -> Unit) {
+    val parent = data.getParent()
+    val readOnly =
+        if (parent.objectType == ObjectType.TOPIC) {
+            val handler = createTopicViewModel(parent.objectId).handler
+            val parentTopic by handler.data.collectAsState()
+            val parentState by handler.state.collectAsState()
+            if (parentTopic == null && parentState is LoadingState.Error) {
+                TextButton(handler::refresh) { Text(stringResource(Res.string.parent_topic_load_failed_retry)) }
+                return
+            }
+            parentTopic?.readOnly
+        } else {
+            null
+        }
+    when (topicEditorAccess(LocalUserInfo.current?.status, parent.objectType, readOnly)) {
+        TopicEditorAccess.WRITABLE -> TopicComposeSubmitButton(input, data, onSent)
+
+        TopicEditorAccess.LOADING -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+
+        TopicEditorAccess.READ_ONLY ->
+            Text(
+                stringResource(Res.string.composer_readonly),
+                modifier = Modifier.widthIn(max = 200.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
     }
 }
 
@@ -169,48 +180,54 @@ private fun TopicComposeInternal(
     input: String,
     mediaTarget: ObjectTuple,
     data: TopicComposeData,
+    showAttachments: () -> Unit,
     updateInput: (String) -> Unit,
+    submit: @Composable () -> Unit,
 ) {
-    val pagerState =
-        rememberPagerState {
-            3
-        }
+    var selected by rememberSaveable { mutableStateOf(0) }
     val tabs =
         listOf(
+            stringResource(Res.string.editor_source),
+            stringResource(Res.string.content_blocks),
             stringResource(Res.string.preview),
-            stringResource(Res.string.raw),
-            "Block",
         )
-    val selected = pagerState.currentPage
-    val coroutineScope = rememberCoroutineScope()
-
     val communityId = composeCommunityId(data)
-    AdaptiveEditorLayout(preview = { PreviewTopicPage(input, mediaTarget, communityId) }) { wide ->
-        LaunchedEffect(wide) {
-            if (wide && pagerState.currentPage == 0) pagerState.scrollToPage(1)
-        }
-        val visibleTabs = if (wide) tabs.drop(1) else tabs
-        val visibleSelected = if (wide) selected.coerceAtLeast(1) - 1 else selected
-        PrimaryTabRow(visibleSelected) {
-            visibleTabs.forEachIndexed { i, label ->
-                val page = if (wide) i + 1 else i
-                val selectTab: () -> Unit = {
-                    coroutineScope.launch { pagerState.scrollToPage(page) }
-                }
-                Tab(
-                    selected = visibleSelected == i,
-                    onClick = selectTab,
-                    modifier = Modifier.appiumSemantics(text = label, onClick = selectTab),
-                ) {
-                    Text(text = label, modifier = Modifier.padding(vertical = 12.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val selectTab = { selected = index }
+                    Tab(
+                        selected = selected == index,
+                        onClick = selectTab,
+                        modifier = Modifier.appiumSemantics(text = label, onClick = selectTab),
+                    ) { Text(label) }
                 }
             }
+            if (selected == 0) {
+                ReadingIconButton(showAttachments) {
+                    Icon(actionIcon(ActionGlyph.PAPERCLIP), stringResource(Res.string.add_attachment))
+                }
+            }
+            submit()
         }
-        HorizontalPager(pagerState, key = tabs::get, userScrollEnabled = !wide) { index ->
-            when {
-                index == 0 && !wide -> PreviewTopicPage(input, mediaTarget, communityId)
-                index == 2 -> CommunityTopicContent(communityId) { BlockEditTopicPage(input, updateInput) }
-                else -> CommunityTopicContent(communityId) { EditTopicPage(input, updateInput) }
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        Box(Modifier.weight(1f).padding(top = 20.dp)) {
+            AdaptiveEditorLayout(
+                preview = { PreviewTopicPage(input, mediaTarget, communityId) },
+                previewOnly = selected == 2,
+            ) {
+                CommunityTopicContent(communityId) {
+                    if (selected == 1) {
+                        BlockEditTopicPage(input, updateInput)
+                    } else {
+                        EditTopicPage(input, updateInput)
+                    }
+                }
             }
         }
     }
@@ -221,37 +238,21 @@ private fun TopicComposeSubmitButton(input: String, data: TopicComposeData, back
     if (LocalUserInfo.current?.status != UserStatus.NORMAL) return
     val alertDialogController = rememberAlertDialogController()
     CustomAlertDialog(alertDialogController, alertDialogController::close) {}
-    if (data is TopicComposeData.PublicRoom) {
-        val roomViewModel = createRoomViewModel(data.roomId)
-        val roomData by roomViewModel.handler.data.collectAsState()
-        roomData?.let {
-            RoomSendButton(
-                input,
-                it,
-                data.parentTuple,
-                alertDialogController,
-            ) {
-            }
+    val roomId =
+        when (data) {
+            is TopicComposeData.PublicRoom -> data.roomId
+            is TopicComposeData.PrivateRoom -> data.roomId
+            else -> null
         }
-        return
-    }
-    if (data is TopicComposeData.PrivateRoom) {
-        val roomViewModel = createRoomViewModel(data.roomId)
-        val roomData by roomViewModel.handler.data.collectAsState()
-        roomData?.let {
-            RoomSendButton(
-                input,
-                it,
-                data.parentTuple,
-                alertDialogController,
-            ) {}
-        }
+    if (roomId != null) {
+        TopicComposeRoomSubmitButton(input, roomId, data.getParent(), alertDialogController, backPrePage)
         return
     }
     val (objectId, objectType) = data.getParent()
     val scope = rememberCoroutineScope()
     val globalDialogController = LocalGlobalDialog.current
-    val submit = {
+    val emptyInputMessage = stringResource(Res.string.input_is_empty)
+    val submit: () -> Unit = {
         val finalInput = input.trim()
         if (finalInput.isNotEmpty()) {
             scope.launch {
@@ -264,9 +265,11 @@ private fun TopicComposeSubmitButton(input: String, data: TopicComposeData, back
                     backPrePage()
                 }
             }
+        } else {
+            alertDialogController.showTitle(emptyInputMessage)
         }
     }
-    IconButton(
+    ReadingIconButton(
         onClick = submit,
         modifier =
         Modifier.appiumSemantics(
@@ -274,7 +277,21 @@ private fun TopicComposeSubmitButton(input: String, data: TopicComposeData, back
             onClick = submit,
         ),
     ) {
-        Icon(imageVector = Icons.AutoMirrored.Filled.Send, stringResource(Res.string.submit))
+        Icon(imageVector = actionIcon(ActionGlyph.SEND), stringResource(Res.string.submit))
+    }
+}
+
+@Composable
+private fun TopicComposeRoomSubmitButton(
+    input: String,
+    roomId: PrimaryKey,
+    parent: ObjectTuple,
+    controller: CustomAlertDialogController,
+    onSent: () -> Unit,
+) {
+    val roomInfo by createRoomViewModel(roomId).handler.data.collectAsState()
+    roomInfo?.let {
+        RoomSendButton(input, it, parent, controller, onSent = onSent, scrollToNew = {}, quiet = true)
     }
 }
 
@@ -299,7 +316,7 @@ private fun PreviewTopicInternal(
             ),
         )
     LazyColumn(
-        modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
     ) {
         item {
             AppTopicContentView(topicInfo, communityId = communityId)
@@ -358,9 +375,6 @@ fun BlockEditTopicPage(input: String, updateInput: (String) -> Unit) {
             modifier = Modifier.weight(1f),
             blocks = editorState.blocks,
         ) { newMarkdown ->
-            Napier.i {
-                "block editor markdown $newMarkdown"
-            }
             updateInput(newMarkdown)
         }
     }

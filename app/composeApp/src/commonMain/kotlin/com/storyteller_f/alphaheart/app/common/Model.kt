@@ -12,6 +12,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
+import com.mikepenz.markdown.model.parseMarkdown
 import com.storyteller_f.alphaheart.api.CommunityInfoListResponse
 import com.storyteller_f.alphaheart.api.CustomApi
 import com.storyteller_f.alphaheart.api.NewTitle
@@ -19,6 +20,7 @@ import com.storyteller_f.alphaheart.api.PaginationQuery
 import com.storyteller_f.alphaheart.api.SearchQuery
 import com.storyteller_f.alphaheart.app.UIViewModel
 import com.storyteller_f.alphaheart.app.error.FormError
+import com.storyteller_f.alphaheart.app.topic.asFeedPreview
 import com.storyteller_f.alphaheart.client.compose_core.common.CachedLoadingHandler
 import com.storyteller_f.alphaheart.client.compose_core.common.CompatPagingSource
 import com.storyteller_f.alphaheart.client.compose_core.common.IntKeyConverter
@@ -29,12 +31,13 @@ import com.storyteller_f.alphaheart.client.compose_core.common.SectionLoadParams
 import com.storyteller_f.alphaheart.client.compose_core.common.SectionPagingSource
 import com.storyteller_f.alphaheart.client.compose_core.common.SimpleViewModel
 import com.storyteller_f.alphaheart.client.compose_core.common.buildPager
-import com.storyteller_f.alphaheart.client.compose_core.components.DialogSaveState
+import com.storyteller_f.alphaheart.client.compose_core.tasks.DialogSaveState
 import com.storyteller_f.alphaheart.client.compose_core.utils.SavedSession
 import com.storyteller_f.alphaheart.client.core.LoadingHandler
 import com.storyteller_f.alphaheart.client.core.LoadingState
 import com.storyteller_f.alphaheart.client.core.SimpleLoadingHandler
 import com.storyteller_f.alphaheart.client.core.UserSessionManager
+import com.storyteller_f.alphaheart.client.core.decryptTopicActivities
 import com.storyteller_f.alphaheart.client.core.getChildAccounts
 import com.storyteller_f.alphaheart.client.core.getComments
 import com.storyteller_f.alphaheart.client.core.getCommunityInfo
@@ -103,8 +106,8 @@ import com.storyteller_f.shared.obj.ObjectTuple
 import com.storyteller_f.shared.type.JoinStatusSearch
 import com.storyteller_f.shared.type.ObjectType
 import com.storyteller_f.shared.type.PrimaryKey
-import com.storyteller_f.shared.utils.extractMarkdownHeadline
 import com.storyteller_f.shared.utils.extractMarkdownMediaLink
+import com.storyteller_f.shared.utils.normalizeMarkdownLineEndings
 import com.storyteller_f.storage.ChildAccountStorage
 import com.storyteller_f.storage.CommunityCollection
 import com.storyteller_f.storage.DownloadInfo
@@ -127,13 +130,18 @@ import com.storyteller_f.storage.mergeActivity
 import com.storyteller_f.storage.wrap
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 
@@ -278,7 +286,7 @@ class WorldViewModel(val sessionManager: UserSessionManager, modelStorage: Model
             ),
         ).flow.map { pagingData ->
             pagingData.map {
-                extractHeadlineIfPlain(it)
+                it.asFeedPreview()
             }
         }.cachedIn(viewModelScope)
 }
@@ -326,20 +334,10 @@ class TopicsViewModel(
                 CompatPagingSource(modelStorage.topic.observeData(modelCollection), IntKeyConverter),
             ) { topicInfos ->
                 processEncryptedTopic(topicInfos, sessionManager).map { topicInfo ->
-                    extractHeadlineIfPlain(topicInfo)
+                    topicInfo.asFeedPreview()
                 }
             }
         }.flow.cachedIn(viewModelScope)
-}
-
-private fun extractHeadlineIfPlain(topic: TopicDetail): TopicDetail {
-    val content = topic.content
-    return if (content is TopicContent.Plain) {
-        val preview = TopicContent.Extracted(extractMarkdownHeadline(content.plain), content.fileInfos, content.plain)
-        topic.copy(topicInfo = topic.topicInfo.copy(content = preview))
-    } else {
-        topic
-    }
 }
 
 abstract class RoomViewModel : SimpleViewModel<RoomInfo>() {
@@ -384,24 +382,21 @@ class TopicSearchViewModel(
     private val modelCollection = TopicCollection.SearchTopic(word, parentId)
 
     override val flow: Flow<PagingData<TopicDetail>> =
-        buildPager(
-            modelCollection,
-            modelStorage.remoteKey.wrap(modelCollection.getName()),
-            modelStorage.topic,
-        ) { key, size ->
-            // 内联并确保调用正确的endpoint
-            if (parentId != null && parentType != null) {
+        if (parentId == null || parentType !in setOf(ObjectType.COMMUNITY, ObjectType.ROOM, ObjectType.USER)) {
+            flowOf(PagingData.empty())
+        } else {
+            buildPager(
+                modelCollection,
+                modelStorage.remoteKey.wrap(modelCollection.getName()),
+                modelStorage.topic,
+            ) { key, size ->
                 when (parentType) {
                     ObjectType.COMMUNITY -> sessionManager.searchCommunityTopics(parentId, size, word, key)
                     ObjectType.ROOM -> sessionManager.searchRoomTopics(parentId, size, word, key)
-                    ObjectType.USER -> sessionManager.searchUserTopics(parentId, size, word, key)
-                    else -> throw IllegalArgumentException("Unsupported parentType: $parentType")
+                    else -> sessionManager.searchUserTopics(parentId, size, word, key)
                 }
-            } else {
-                // 如果没有指定父对象，则搜索推荐主题
-                sessionManager.getRecommendTopics(PaginationQuery(key, size = size))
-            }
-        }.flow.cachedIn(viewModelScope)
+            }.flow.cachedIn(viewModelScope)
+        }
 }
 
 class MediaListViewModel(
@@ -541,7 +536,23 @@ class ReactionsViewModel(sessionManager: UserSessionManager, objectId: PrimaryKe
         }.flow.cachedIn(viewModelScope)
 }
 
-abstract class TopicViewModel : SimpleViewModel<TopicDetail>()
+abstract class TopicViewModel : SimpleViewModel<TopicDetail>() {
+    internal val markdown by lazy {
+        handler.data
+            .map { it?.readingMarkdownSource() }
+            .distinctUntilChanged()
+            .map { source -> source?.let { it to parseMarkdown(it) } }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }
+}
+
+internal fun TopicDetail.readingMarkdownSource(): String? =
+    when (val content = topicInfo.content) {
+        is TopicContent.Plain -> content.plain
+        is TopicContent.Extracted -> content.plain
+        else -> null
+    }?.let(::normalizeMarkdownLineEndings)
 
 class IdTopicViewModel(sessionManager: UserSessionManager, modelStorage: ModelStorage, topicId: PrimaryKey) :
     TopicViewModel() {
@@ -575,27 +586,25 @@ class AidTopicViewModel(sessionManager: UserSessionManager, modelStorage: ModelS
         }
 }
 
-class RoomKeysViewModel(sessionManager: UserSessionManager, private val id: PrimaryKey, val private: Boolean) :
-    SimpleViewModel<List<UserPubKeyInfo>>() {
+class RoomKeysViewModel(
+    private val sessionManager: UserSessionManager,
+    private val id: PrimaryKey,
+    val private: Boolean,
+) : SimpleViewModel<List<UserPubKeyInfo>>() {
     override val handler: LoadingHandler<List<UserPubKeyInfo>> =
-        SimpleLoadingHandler(viewModelScope) {
-            captureFailure(FormError::from) {
-                if (!private) return@captureFailure emptyList()
-                val result = mutableListOf<UserPubKeyInfo>()
-                var last: String? = null
-                while (true) {
-                    val list =
-                        sessionManager.getRoomMembersPublicKeys(
-                            this@RoomKeysViewModel.id,
-                            PaginationQuery(last, size = 100),
-                        )
-                            .getOrThrow()
-                    result.addAll(list.data)
-                    val nextKey = list.pagination?.nextPageToken ?: break
-                    last = nextKey
-                }
-                result
+        SimpleLoadingHandler(viewModelScope, ::loadCurrentKeys)
+
+    suspend fun loadCurrentKeys() =
+        captureFailure(FormError::from) {
+            if (!private) return@captureFailure emptyList()
+            val result = mutableListOf<UserPubKeyInfo>()
+            var last: String? = null
+            while (true) {
+                val list = sessionManager.getRoomMembersPublicKeys(id, PaginationQuery(last, size = 100)).getOrThrow()
+                result.addAll(list.data)
+                last = list.pagination?.nextPageToken ?: break
             }
+            result
         }
 }
 
@@ -635,15 +644,15 @@ class UploadHandler(private val scope: CoroutineScope, private val load: suspend
     }
 }
 
-class UploadViewModel(myUid: PrimaryKey, modelStorage: ModelStorage) : PagingViewModel<UploadInfo>() {
+class UploadViewModel(owner: ObjectTuple, modelStorage: ModelStorage) : PagingViewModel<UploadInfo>() {
     override val flow: Flow<PagingData<UploadInfo>> =
         Pager(PagingConfig(10)) {
-            modelStorage.upload.observeData(UploadCollection(myUid))
+            modelStorage.upload.observeData(UploadCollection.fromOwner(owner))
         }.flow.cachedIn(viewModelScope)
 }
 
-class UploadDetailViewModel(modelStorage: ModelStorage, pathHash: String, myUid: PrimaryKey) : ViewModel() {
-    val data = modelStorage.upload.observeDatumByHash(UploadCollection(myUid), pathHash)
+class UploadDetailViewModel(modelStorage: ModelStorage, pathHash: String, owner: ObjectTuple) : ViewModel() {
+    val data = modelStorage.upload.observeDatumByHash(UploadCollection.fromOwner(owner), pathHash)
 }
 
 class DownloadListViewModel(records: com.storyteller_f.storage.DownloadInfoStorage) : PagingViewModel<DownloadInfo>() {
@@ -773,7 +782,10 @@ class SubscriptionsViewModel(sessionManager: UserSessionManager, modelStorage: M
 
 class UserReactionRecordsViewModel(sessionManager: UserSessionManager, modelStorage: ModelStorage) :
     PagingViewModel<ReactionRecordInfo>() {
-    val collection = UserReactionRecordCollection.UserReactionRecords(0)
+    private val uid = sessionManager.model.uid
+    private val collection = UserReactionRecordCollection.UserReactionRecords(uid ?: 0)
+    private val loadedTopics = MutableStateFlow<Map<PrimaryKey, TopicDetail>>(emptyMap())
+    val topicPreviews: StateFlow<Map<PrimaryKey, TopicDetail>> = loadedTopics
 
     @OptIn(ExperimentalPagingApi::class)
     override val flow: Flow<PagingData<ReactionRecordInfo>> =
@@ -781,10 +793,19 @@ class UserReactionRecordsViewModel(sessionManager: UserSessionManager, modelStor
             collection,
             modelStorage.remoteKey.wrap(collection.getName()),
             modelStorage.userReactionRecord,
-            RegularPagingSource { key, size ->
-                sessionManager.getReactionRecords(PaginationQuery(key, size = size))
-            },
-        ).flow.cachedIn(viewModelScope)
+        ) { key, size ->
+            sessionManager.getReactionRecords(PaginationQuery(key, size = size)).andThen(FormError::fromError) { page ->
+                captureFailure(FormError::from) {
+                    check(uid != null && sessionManager.model.uid == uid && page.data.all { it.uid == uid })
+                    val topicIds = page.data.filter { it.objectType == ObjectType.TOPIC }.map { it.objectId }.toSet()
+                    val topics = decryptTopicActivities(page.topics.filter { it.id in topicIds }, sessionManager)
+                    check(sessionManager.model.uid == uid)
+                    val pagePreviews = topics.associate { it.id to it.withCachedReplies(null).asFeedPreview() }
+                    loadedTopics.update { previews -> previews - topicIds + pagePreviews }
+                    page
+                }
+            }
+        }.flow.cachedIn(viewModelScope)
 }
 
 class UserCommentsViewModel(sessionManager: UserSessionManager, modelStorage: ModelStorage) :

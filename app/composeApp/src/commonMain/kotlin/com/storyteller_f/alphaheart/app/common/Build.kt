@@ -12,7 +12,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.storyteller_f.alphaheart.app.IAccountInstance
 import com.storyteller_f.alphaheart.app.LocalUiViewModel
-import com.storyteller_f.alphaheart.app.pages.search.SearchScope
+import com.storyteller_f.alphaheart.app.LocalUserInfo
+import com.storyteller_f.alphaheart.app.search.SearchScope
 import com.storyteller_f.alphaheart.client.core.SimpleUserSessionManager
 import com.storyteller_f.alphaheart.client.core.UserSessionManager
 import com.storyteller_f.shared.model.QuotaType
@@ -336,19 +337,19 @@ fun createUserTitlesViewModel(
 }
 
 @Composable
-fun createUploadViewModel(myUid: PrimaryKey) =
+fun createUploadViewModel(owner: ObjectTuple) =
     customViewModel(
-        listOf("upload"),
+        listOf("upload", owner.objectType.name, owner.objectId),
     ) { _, model ->
-        UploadViewModel(myUid, model)
+        UploadViewModel(owner, model)
     }
 
 @Composable
-fun getUploadViewModel(pathHash: String, myUid: PrimaryKey): UploadDetailViewModel =
+fun getUploadViewModel(pathHash: String, owner: ObjectTuple): UploadDetailViewModel =
     customViewModel(
-        listOf("upload-detail", pathHash),
+        listOf("upload-detail", owner.objectType.name, owner.objectId, pathHash),
     ) { _, modelStorage ->
-        UploadDetailViewModel(modelStorage, pathHash, myUid)
+        UploadDetailViewModel(modelStorage, pathHash, owner)
     }
 
 @Composable
@@ -421,7 +422,7 @@ fun getSubscriptionViewModel(): SubscriptionsViewModel =
 @Composable
 fun getUserReactionRecordsViewModel() =
     customViewModel(
-        listOf("user-reaction-records"),
+        listOf("user-reaction-records", LocalUserInfo.current?.id),
     ) { sessionManager, modelStorage ->
         UserReactionRecordsViewModel(sessionManager, modelStorage)
     }
@@ -442,7 +443,7 @@ fun getUserOverviewViewModel() =
     }
 
 @Composable
-fun getUnreadMessageCountViewModel(): UnreadMessageCountViewModel =
+internal fun getUnreadMessageCountViewModel(): UnreadMessageCountViewModel =
     customViewModel(listOf("unread-message-count")) { sessionManager, _ ->
         UnreadMessageCountViewModel(sessionManager)
     }

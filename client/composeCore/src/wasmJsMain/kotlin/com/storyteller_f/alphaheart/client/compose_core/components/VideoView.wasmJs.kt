@@ -4,15 +4,22 @@
 
 package com.storyteller_f.alphaheart.client.compose_core.components
 
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaSurfaceLayout
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
 
 @Composable
-actual fun VideoViewEmbed(remoteMediaItem: RemoteMediaItem) {
-    WasmMediaPlayer(remoteMediaItem, Modifier.fillMaxWidth().aspectRatio(16f / 9f), video = true)
+actual fun VideoViewEmbed(remoteMediaItem: RemoteMediaItem, loadOnPlay: Boolean) {
+    WasmMediaPlayer(
+        remoteMediaItem,
+        Modifier.fillMaxWidth(),
+        video = true,
+        layout = MediaSurfaceLayout.EmbeddedVideo(),
+        loadOnPlay = loadOnPlay,
+    )
 }
 
 @Composable

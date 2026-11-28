@@ -8,8 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,17 +26,22 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.mikepenz.markdown.model.ImageData
 import com.storyteller_f.alphaheart.client.compose_core.common.LocalClient
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.IconRes
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.utils.publicAvatarFetcher
 import io.github.aakira.napier.Napier
 
 @Composable
 fun CommonImage(
     model: String,
-    contentDescription: String,
+    contentDescription: String?,
     modifier: Modifier,
     contentScale: ContentScale = ContentScale.Fit,
+    publicAvatar: Boolean = false,
 ) {
     SubcomposeAsyncImage(
-        globalLoader(model),
+        globalLoader(model, publicAvatar),
         contentDescription = contentDescription,
         modifier,
         loading = {
@@ -53,7 +56,7 @@ fun CommonImage(
 
 @Composable
 fun ImageError() {
-    CustomIcon(IconRes.Vector(Icons.Default.Error))
+    CustomIcon(IconRes.Vector(actionIcon(ActionGlyph.CIRCLE_ALERT)))
 }
 
 @Composable
@@ -67,12 +70,12 @@ fun ImageLoading() {
 
 @OptIn(ExperimentalCoilApi::class)
 @Composable
-fun globalLoader(url: String): ImageRequest {
+fun globalLoader(url: String, publicAvatar: Boolean = false): ImageRequest {
     val client = LocalClient.current
     val platformContext = LocalPlatformContext.current
-    return remember(url) {
+    return remember(url, client, platformContext, publicAvatar) {
         ImageRequest.Builder(platformContext).data(url).crossfade(true).fetcherFactory(
-            KtorNetworkFetcherFactory(client),
+            if (publicAvatar) publicAvatarFetcher else KtorNetworkFetcherFactory(client),
         ).build()
     }
 }

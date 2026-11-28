@@ -10,37 +10,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalFontFamilyResolver
-import androidx.compose.ui.text.font.FontFamily
 import com.storyteller_f.alphaheart.app.common.createCommunityViewModel
 import com.storyteller_f.alphaheart.app.common.createRoomViewModel
-import com.storyteller_f.alphaheart.client.compose_core.components.LocalTopicContentFonts
-import com.storyteller_f.alphaheart.client.compose_core.components.TopicContentFonts
+import com.storyteller_f.alphaheart.app.fonts.CommunityFontPresentation
+import com.storyteller_f.alphaheart.app.fonts.CommunityFontStore
+import com.storyteller_f.alphaheart.app.fonts.LoadedCommunityFont
+import com.storyteller_f.alphaheart.app.fonts.LocalCommunityFontStore
+import com.storyteller_f.alphaheart.app.fonts.combineCommunityFonts
+import com.storyteller_f.alphaheart.app.fonts.fontFileKey
+import com.storyteller_f.alphaheart.app.fonts.observeCommunityFont
+import com.storyteller_f.alphaheart.client.compose_core.theme.LocalTopicContentFonts
 import com.storyteller_f.shared.model.FileInfo
 import com.storyteller_f.shared.model.FontSettingsWithInfo
 import com.storyteller_f.shared.model.TopicDetail
 import com.storyteller_f.shared.type.ObjectType
 import com.storyteller_f.shared.type.PrimaryKey
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-
-internal val LocalCommunityFontStore =
-    staticCompositionLocalOf<CommunityFontStore> {
-        error("CommunityFontStore must be provided")
-    }
-
-internal data class CommunityFontPresentation(val fonts: TopicContentFonts, val resolver: FontFamily.Resolver? = null)
-
-internal fun combineCommunityFonts(body: LoadedCommunityFont, code: LoadedCommunityFont): CommunityFontPresentation =
-    CommunityFontPresentation(
-        TopicContentFonts(body.family, code.family, code.family ?: body.family),
-        body.resolver ?: code.resolver,
-    )
 
 @Composable
-internal fun topicCommunityId(topic: TopicDetail): PrimaryKey? =
+private fun topicCommunityId(topic: TopicDetail): PrimaryKey? =
     when (topic.rootType) {
         ObjectType.COMMUNITY -> topic.rootId
 
@@ -60,14 +48,24 @@ internal fun topicCommunityId(topic: TopicDetail): PrimaryKey? =
 
 /** Keep uploaded font registration and content styles local to each topic. */
 @Composable
-internal fun CommunityTopicContent(communityId: PrimaryKey?, content: @Composable () -> Unit) {
+internal fun CommunityTopicContent(
+    communityId: PrimaryKey?,
+    topic: TopicDetail? = null,
+    content: @Composable () -> Unit,
+) {
+    val store = LocalCommunityFontStore.current
+    if (store == null) {
+        content()
+        return
+    }
+    val ownerCommunity = communityId ?: topic?.let { topicCommunityId(it) }
     val settings =
-        communityId?.let {
+        ownerCommunity?.let {
             val model = createCommunityViewModel(it)
             val community by model.handler.data.collectAsState()
             community?.fontSettings
         }
-    CommunityFontContent(settings, LocalCommunityFontStore.current, content)
+    CommunityFontContent(settings, store, content)
 }
 
 @Composable
@@ -79,7 +77,6 @@ internal fun CommunityFontContent(
     val presentation = rememberCommunityFonts(settings, store)
     CompositionLocalProvider(
         LocalTopicContentFonts provides presentation.fonts,
-        LocalFontFamilyResolver provides (presentation.resolver ?: LocalFontFamilyResolver.current),
         content = content,
     )
 }
@@ -101,6 +98,3 @@ private fun rememberCommunityFont(file: FileInfo?, store: CommunityFontStore): L
         val loaded by fonts.collectAsState(LoadedCommunityFont(null))
         loaded
     }
-
-internal fun observeCommunityFont(file: FileInfo, store: CommunityFontStore): Flow<LoadedCommunityFont> =
-    store.observeFont(file).map { (it as? CommunityFontState.Ready)?.bundle?.loaded ?: LoadedCommunityFont(null) }

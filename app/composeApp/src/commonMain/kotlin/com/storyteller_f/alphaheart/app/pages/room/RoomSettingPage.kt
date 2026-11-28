@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,25 +16,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDecoration
-import com.storyteller_f.alphaheart.app.AppGlobalDialogController
+import androidx.compose.ui.unit.dp
 import com.storyteller_f.alphaheart.app.LocalGlobalDialog
+import com.storyteller_f.alphaheart.app.Res
 import com.storyteller_f.alphaheart.app.common.OnRoomUpdated
 import com.storyteller_f.alphaheart.app.common.createRoomViewModel
+import com.storyteller_f.alphaheart.app.components.ReadingSettingsLayout
+import com.storyteller_f.alphaheart.app.components.ReadingSettingsSection
 import com.storyteller_f.alphaheart.app.components.SettingOptionResettableView
-import com.storyteller_f.alphaheart.app.components.SettingOptionView
-import com.storyteller_f.alphaheart.app.pages.AdaptiveFormLayout
+import com.storyteller_f.alphaheart.app.components.SettingValueRow
+import com.storyteller_f.alphaheart.app.field_name
+import com.storyteller_f.alphaheart.app.pages.ReadingPageToolbar
 import com.storyteller_f.alphaheart.app.pages.user.ObjectSettingDialog
-import com.storyteller_f.alphaheart.app.pages.user.SettingOption
-import com.storyteller_f.alphaheart.client.compose_core.components.LocalToaster
-import com.storyteller_f.alphaheart.client.compose_core.components.emitEvent
-import com.storyteller_f.alphaheart.client.compose_core.components.request
+import com.storyteller_f.alphaheart.app.room.updateRoom
+import com.storyteller_f.alphaheart.app.settings_aid
+import com.storyteller_f.alphaheart.app.settings_basic
+import com.storyteller_f.alphaheart.app.settings_room
+import com.storyteller_f.alphaheart.app.settings_room_icon
+import com.storyteller_f.alphaheart.app.user.SettingOption
+import com.storyteller_f.alphaheart.client.compose_core.components.StateView
+import com.storyteller_f.alphaheart.client.compose_core.components.rememberCommonDialogController
+import com.storyteller_f.alphaheart.client.compose_core.tasks.emitEvent
+import com.storyteller_f.alphaheart.client.compose_core.tasks.request
 import com.storyteller_f.alphaheart.client.core.updateRoomInfo
 import com.storyteller_f.result.onSuccess
 import com.storyteller_f.shared.model.RoomInfo
 import com.storyteller_f.shared.obj.UpdateRoomBody
 import com.storyteller_f.shared.type.PrimaryKey
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,13 +54,25 @@ fun RoomSettingPage(roomId: PrimaryKey) {
     }
     val roomViewModel = createRoomViewModel(roomId)
     val roomInfo by roomViewModel.handler.data.collectAsState()
-    val sheetState = rememberModalBottomSheetState()
     val closeDialog = {
         currentOption = null
     }
-    Scaffold { padding ->
-        roomInfo?.let { it1 ->
-            RoomSettingInternal(padding, { option: SettingOption ->
+    Scaffold(
+        topBar = {
+            ReadingPageToolbar(
+                stringResource(Res.string.settings_room),
+                subtitle = roomInfo?.name,
+                leading = {
+                    if (roomInfo != null) {
+                        val menu = rememberCommonDialogController()
+                        RoomIconWithDialog(roomInfo, menu.shown.value, width = 48.dp, updateDialog = menu::update)
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        StateView(roomViewModel.handler, Modifier.padding(padding)) { it1 ->
+            RoomSettingInternal(PaddingValues(0.dp), { option: SettingOption ->
                 currentOption = option
             }, it1)
         }
@@ -61,7 +81,6 @@ fun RoomSettingPage(roomId: PrimaryKey) {
         ObjectSettingDialog(
             closeDialog,
             currentOption,
-            sheetState,
             {
                 scope.launch {
                     globalDialogController.useResult {
@@ -83,12 +102,17 @@ fun RoomSettingPage(roomId: PrimaryKey) {
 
 @Composable
 private fun RoomSettingInternal(values: PaddingValues, showDialog: (SettingOption) -> Unit, roomInfo: RoomInfo) {
-    val toasterState = LocalToaster.current
     val scope = rememberCoroutineScope()
     val globalDialogController = LocalGlobalDialog.current
-    AdaptiveFormLayout(Modifier.padding(values)) {
+    ReadingSettingsLayout(Modifier.padding(values)) {
+        ReadingSettingsSection(stringResource(Res.string.settings_basic)) {
+            SettingValueRow(stringResource(Res.string.field_name), roomInfo.name, onEdit = {
+                showDialog(SettingOption.Name(roomInfo.name))
+            })
+            SettingValueRow(stringResource(Res.string.settings_aid), roomInfo.aid)
+        }
         SettingOptionResettableView(
-            "Icon",
+            stringResource(Res.string.settings_room_icon),
             roomInfo.icon != null,
             { shouldReset ->
                 if (shouldReset) {
@@ -113,40 +137,5 @@ private fun RoomSettingInternal(values: PaddingValues, showDialog: (SettingOptio
                 RoomIconWithDialog(roomInfo, showDialog = false, setClickEvent = false) {}
             },
         )
-        SettingOptionView("Name", {
-            showDialog(SettingOption.Name(roomInfo.name))
-        }, {
-            Text(roomInfo.name, textDecoration = TextDecoration.Underline)
-        })
-        val aid = roomInfo.aid
-        SettingOptionView("Aid", {
-            toasterState.showMessage("forbid")
-        }, {
-            Text(aid)
-        })
-    }
-}
-
-private suspend fun AppGlobalDialogController.updateRoom(
-    roomId: PrimaryKey,
-    string: String,
-    showInputDialog: SettingOption?,
-    closeDialog: () -> Unit,
-) {
-    val body =
-        when (showInputDialog) {
-            is SettingOption.Name -> {
-                UpdateRoomBody(name = string)
-            }
-
-            else -> {
-                null
-            }
-        } ?: return
-    useResult {
-        request { updateRoomInfo(roomId, body) }
-    }.onSuccess { newInfo ->
-        emitEvent(OnRoomUpdated(newInfo))
-        closeDialog()
     }
 }

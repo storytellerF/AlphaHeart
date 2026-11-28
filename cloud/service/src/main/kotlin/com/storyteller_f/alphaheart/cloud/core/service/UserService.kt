@@ -8,6 +8,7 @@ import com.perraco.utils.SnowflakeFactory
 import com.storyteller_f.alphaheart.api.CustomApi.Accounts.ChildAccounts.AddChildAccountRequest
 import com.storyteller_f.alphaheart.api.NewDevice
 import com.storyteller_f.alphaheart.api.NewUser
+import com.storyteller_f.alphaheart.api.UserReactionRecordsResponse
 import com.storyteller_f.alphaheart.backend.core.AID_LENGTH
 import com.storyteller_f.alphaheart.backend.core.Backend
 import com.storyteller_f.alphaheart.backend.core.CustomBadRequestException
@@ -45,6 +46,7 @@ import com.storyteller_f.result.map
 import com.storyteller_f.result.mapError
 import com.storyteller_f.result.mapPresent
 import com.storyteller_f.result.onFailure
+import com.storyteller_f.result.onSuccess
 import com.storyteller_f.result.recover
 import com.storyteller_f.shared.getAlgo
 import com.storyteller_f.shared.model.ChildAccountInfo
@@ -80,7 +82,9 @@ suspend fun Backend.updateUser(uid: PrimaryKey, old: UpdateUserBody): CustomResu
     return database.user.updateUserInfo(uid, newUpdate).andThen(UserError::fromError) {
         if (it) {
             addUserLog(uid, UserLogType.UPDATE, uid ob ObjectType.USER)
-            getUserInfo(ObjectFetch.IdFetch(uid))
+            getUserInfo(ObjectFetch.IdFetch(uid)).onSuccess { info ->
+                info?.let { user -> saveUserSearchDocument(UserDocument(user.id, user.nickname, user.aid)) }
+            }
         } else {
             CustomResult.success(null)
         }
@@ -332,12 +336,7 @@ suspend fun Backend.addChildAccount(
                     user,
                     request.encryptedEncryptionPrivateKey,
                 ).getOrThrow()
-                userSearchService.saveDocument(listOf(UserDocument.fromUser(user)))
-                    .onFailure { throwable ->
-                        Napier.e(throwable.cause) {
-                            "save user document failed"
-                        }
-                    }
+                saveUserSearchDocument(UserDocument.fromUser(user))
                 addUserLog(uid, UserLogType.ADD_ALTERNATIVE_ACCOUNT, id ob ObjectType.USER)
                 ChildAccountInfo(
                     hostId = uid,
@@ -609,14 +608,37 @@ suspend fun Backend.getUserReactions(uid: PrimaryKey, fetch: PrimaryKeyFetch) =
         )
     }
 
+suspend fun Backend.fillReactionRecordTopics(
+    uid: PrimaryKey,
+    page: UserReactionRecordsResponse,
+): CustomResult<UserReactionRecordsResponse, UserError> =
+    captureFailure(UserError::from) {
+        val ids =
+            page.data.filter { it.objectType == ObjectType.TOPIC }.map { it.objectId }.distinct()
+        if (ids.isEmpty()) {
+            page
+        } else {
+            val readableTopics =
+                database.topic.getTopicListByIds(ids).getOrThrow()
+                    .groupBy { it.rootType to it.rootId }
+                    .flatMap { (root, topics) ->
+                        val permission = checkRootReadPermission(root.first, root.second, uid).getOrThrow()
+                        topics.takeIf { permission?.hasRead == true }.orEmpty()
+                    }
+            val topics = database.processTopicToRawTopic(uid, readableTopics).getOrThrow()
+            val previews = processTopicActivities(topics, uid, readableTopics.map { it.id }).getOrThrow().orEmpty()
+            page.copy(topics = previews)
+        }
+    }
+
 suspend fun Backend.getUserCommentedTopics(uid: PrimaryKey, fetch: PrimaryKeyFetch) =
     database.topic.getUserCommentedTopicsPaginationResult(uid, fetch).andThen(UserError::fromError) { (list, total) ->
-        processTopicActivities(
-            list.map { topic ->
-                database.processTopicToRawTopic(uid, listOf(topic)).getOrThrow().first()
-            },
-            uid,
-        ).paging(total)
+        val replyParents =
+            list.groupBy { it.rootType to it.rootId }.flatMap { (root, topics) ->
+                val permission = checkRootReadPermission(root.first, root.second, uid).getOrThrow()
+                if (permission?.hasRead == true) topics.map { it.id } else emptyList()
+            }
+        processTopicActivities(database.processTopicToRawTopic(uid, list).getOrThrow(), uid, replyParents).paging(total)
     }
 
 suspend fun Backend.hasUnreadRooms(uid: PrimaryKey): CustomResult<UnreadRoomsResponse, UserError> {

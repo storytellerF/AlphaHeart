@@ -6,8 +6,7 @@ package com.storyteller_f.alphaheart.client.compose_core.components
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TapAndPlay
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -25,13 +24,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import coil3.compose.AsyncImage
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.media.CustomVideoSize
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlayListHandlerProvider
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlayerService
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaControlActions
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaControlState
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaPlayerState
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaSurfaceLayout
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
+import com.storyteller_f.alphaheart.client.compose_core.media.VideoListener
+import com.storyteller_f.alphaheart.client.compose_core.media.buildListener
+import com.storyteller_f.alphaheart.client.compose_core.media.findActivity
 import com.storyteller_f.alphaheart.client.core.LoadingState
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
@@ -116,7 +126,7 @@ fun BoxScope.PlayerOccupy(localMediaPlaySession: LocalMediaPlaySession) {
             mediaPlayerService.switch(localMediaPlaySession)
         }
     }, modifier = Modifier.align(Alignment.Center)) {
-        Icon(Icons.Default.TapAndPlay, "return")
+        Icon(actionIcon(ActionGlyph.CAST), "return")
     }
 }
 
@@ -125,6 +135,7 @@ fun BoxScope.PlayerWaiting(
     localMediaPlaySession: LocalMediaPlaySession,
     remoteMediaItem: RemoteMediaItem,
     video: Boolean = true,
+    layout: MediaSurfaceLayout = MediaSurfaceLayout.Bounded,
 ) {
     val handler = LocalMediaPlayListHandlerProvider.current.playListHandler(remoteMediaItem)
     val playList by handler.data.collectAsState()
@@ -153,8 +164,9 @@ fun BoxScope.PlayerWaiting(
         remoteMediaItem.title ?: remoteMediaItem.name,
         state,
         actions,
-        Modifier.fillMaxSize(),
+        if (layout is MediaSurfaceLayout.EmbeddedVideo) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
         video = video,
+        layout = layout,
         sourceUrl = remoteMediaItem.url,
         artwork = remoteMediaItem.cover?.url,
     ) {
@@ -163,12 +175,6 @@ fun BoxScope.PlayerWaiting(
         }
     }
 }
-
-data class MediaPlayerState(
-    val currentLoading: Boolean,
-    val currentIsPlaying: Boolean,
-    val currentPlayingItem: MediaItem?,
-)
 
 @OptIn(ExperimentalUuidApi::class)
 @Composable
@@ -237,44 +243,3 @@ fun rememberPlayerState(
         }
     }
 }
-
-fun MediaController.playNewMedia(playList: List<ConstPlayItem>) {
-    clearMediaItems()
-
-    addMediaItems(
-        playList.map { playItem ->
-            val uri = playItem.url
-            MediaItem.Builder().setUri(uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setArtworkUri(playItem.icon?.toUri())
-                        .setTitle(playItem.title)
-                        .build(),
-                ).build()
-        },
-    )
-    play()
-}
-
-private fun buildListener(player: Player, listener: VideoListener): Player.Listener =
-    object : Player.Listener {
-        override fun onVideoSizeChanged(videoSize: VideoSize) {
-            super.onVideoSizeChanged(videoSize)
-            listener.onUpdateSize(CustomVideoSize(videoSize.width, videoSize.height))
-        }
-
-        override fun onIsLoadingChanged(isLoading: Boolean) {
-            super.onIsLoadingChanged(isLoading)
-            listener.onUpdateLoading(isLoading)
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            super.onIsPlayingChanged(isPlaying)
-            listener.onPlayStateChange(isPlaying)
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            super.onMediaItemTransition(mediaItem, reason)
-            listener.onMediaItemChanged(mediaItem?.mediaId, player.currentMediaItemIndex)
-        }
-    }

@@ -8,6 +8,7 @@ import com.storyteller_f.shared.utils.astNode
 import com.storyteller_f.shared.utils.extractHeadParagraph
 import com.storyteller_f.shared.utils.extractMarkdownHeadline
 import com.storyteller_f.shared.utils.extractMarkdownMediaLink
+import com.storyteller_f.shared.utils.extractMarkdownReferencePreview
 import com.storyteller_f.shared.utils.readInlineMath
 import com.storyteller_f.shared.utils.trimMarkdownUnusedContent
 import org.intellij.markdown.ast.ASTNode
@@ -19,6 +20,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MarkdownTest {
+    @Test
+    fun referencePreviewIncludesBodyAfterHeading() {
+        assertEquals("Heading\nFirst paragraph.", extractMarkdownReferencePreview("## Heading\n\nFirst paragraph."))
+        assertEquals(
+            "Heading\nFirst paragraph.",
+            extractMarkdownReferencePreview(listOf("Heading", "=======", "", "First paragraph.").joinToString("\n")),
+        )
+        assertEquals("First paragraph.", extractMarkdownReferencePreview("First paragraph."))
+    }
+
     @Test
     fun preservesUnicodeDocumentLength() {
         val text = "正文 🌍 **加粗**"
@@ -125,6 +136,7 @@ class MarkdownTest {
             {
                 "contentType": "image/png",
                 "name": "imag.png",
+                "title": "Image title",
                 "hello": "world"
             }
             ```
@@ -138,7 +150,7 @@ class MarkdownTest {
             ```
             
             ```object
-            {"name":"imag.png","contentType":"image/png"}
+            {"name":"imag.png","title":"Image title"}
             ```
             """.trimIndent(),
             message,
@@ -156,4 +168,63 @@ class MarkdownTest {
 
         assertEquals(markdownText, trimMarkdownUnusedContent(markdownText))
     }
+
+    @Test
+    fun trimPreservesGenericFenceLanguagesAndNormalizesMixedLineEndings() {
+        val crlf = charArrayOf('\r', '\n').concatToString()
+        val inputFences =
+            listOf(
+                """
+                ```kotlin
+                val answer = 42
+                ```
+                """.trimIndent().withCrLfLineEndings(),
+                """
+                ```mermaid
+                flowchart LR
+                A --> B
+                ```
+                """.trimIndent(),
+                """
+                ```math
+                x^2 + y^2 = z^2
+                ```
+                """.trimIndent().withCrLfLineEndings(),
+                """
+                ```
+                plain code
+                ```
+                """.trimIndent(),
+            )
+        val input = inputFences.joinToString(crlf + crlf)
+        val expected =
+            """
+            ```kotlin
+            val answer = 42
+            ```
+
+            ```mermaid
+            flowchart LR
+            A --> B
+            ```
+
+            ```math
+            x^2 + y^2 = z^2
+            ```
+
+            ```
+            plain code
+            ```
+            """.trimIndent().trimEnd()
+
+        assertEquals(expected, trimMarkdownUnusedContent(input))
+    }
 }
+
+private fun String.withCrLfLineEndings(): String =
+    buildString {
+        for (character in this@withCrLfLineEndings) {
+            if (character == '\n') append('\r')
+            append(character)
+        }
+    }

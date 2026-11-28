@@ -8,9 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,14 +33,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import com.storyteller_f.alphaheart.client.compose_core.components.AudioViewEmbed
-import com.storyteller_f.alphaheart.client.compose_core.components.RemoteMediaItem
 import com.storyteller_f.alphaheart.client.compose_core.components.VideoViewEmbed
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
 import kotlinx.browser.document
 import kotlinx.browser.window
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     enableMediaTestControls()
+    if (window.location.search.contains("loadOnPlay=true")) return launchOnDemandAudioFixture()
     ComposeViewport(document.body!!) {
         MaterialTheme {
             var mounted by remember { mutableStateOf(true) }
@@ -57,7 +61,11 @@ fun main() {
                 }
                 if (mounted) {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
-                        if (audio) AudioViewEmbed(item) else VideoViewEmbed(item)
+                        if (audio) {
+                            AudioViewEmbed(item)
+                        } else {
+                            VideoViewEmbed(item, loadOnPlay = window.location.search.contains("onDemandVideo=true"))
+                        }
                         if (!audio) {
                             Box(Modifier.align(Alignment.TopEnd)) {
                                 Button(onClick = { overlay = OverlayMode.MENU }) { Text("Compose overlay") }
@@ -86,6 +94,19 @@ fun main() {
                         text = { Text("Compose dialog above decoded frames") },
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun launchOnDemandAudioFixture() {
+    ComposeViewport(document.body!!) {
+        MaterialTheme {
+            val audioItem = remember { createFixtureItem(audio = true, alternate = false) }
+            LazyColumn(Modifier.width(640.dp).padding(16.dp)) {
+                item { AudioViewEmbed(audioItem, loadOnPlay = true) }
+                items(8) { Spacer(Modifier.height(400.dp)) }
             }
         }
     }

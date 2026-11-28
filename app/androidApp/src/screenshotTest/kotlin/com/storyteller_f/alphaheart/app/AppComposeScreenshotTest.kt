@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,8 +28,10 @@ import com.storyteller_f.alphaheart.app.common.MessagePreview
 import com.storyteller_f.alphaheart.app.common.MessageSummary
 import com.storyteller_f.alphaheart.app.common.PreviewState
 import com.storyteller_f.alphaheart.app.common.RoomActivityPreview
+import com.storyteller_f.alphaheart.app.components.Pill
 import com.storyteller_f.alphaheart.app.components.SettingOptionResettableView
 import com.storyteller_f.alphaheart.app.components.SettingOptionView
+import com.storyteller_f.alphaheart.app.components.SignInButton
 import com.storyteller_f.alphaheart.app.pages.ActivityPreviewSection
 import com.storyteller_f.alphaheart.app.pages.AdaptiveEditorLayout
 import com.storyteller_f.alphaheart.app.pages.AdaptiveFormLayout
@@ -52,11 +49,17 @@ import com.storyteller_f.alphaheart.app.ui.theme.AppTheme
 import com.storyteller_f.alphaheart.client.compose_core.components.ButtonNav
 import com.storyteller_f.alphaheart.client.compose_core.components.InfoTable
 import com.storyteller_f.alphaheart.client.compose_core.components.MediaObjectBlock
-import com.storyteller_f.alphaheart.client.compose_core.components.NavRoute
-import com.storyteller_f.alphaheart.client.compose_core.components.Pill
 import com.storyteller_f.alphaheart.client.compose_core.components.PrivateKeyEditor
-import com.storyteller_f.alphaheart.client.compose_core.components.SheetContainer
-import com.storyteller_f.alphaheart.client.compose_core.components.SignInButton
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingButton
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingOutlinedButton
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingOutlinedTextField
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTab
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTabRow
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.NavigationGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.icons.navigationIcon
+import com.storyteller_f.alphaheart.client.compose_core.navigation.NavRoute
 import com.storyteller_f.shared.model.CommunityInfo
 import com.storyteller_f.shared.model.RoomInfo
 import com.storyteller_f.shared.type.ObjectStatus
@@ -69,7 +72,7 @@ import kotlinx.datetime.LocalDateTime
 fun ButtonNavScreenshot() {
     ScreenshotAppTheme {
         PaddedPreview {
-            ButtonNav(Icons.Default.Settings, "Settings")
+            ButtonNav(actionIcon(ActionGlyph.SETTINGS), "Settings")
         }
     }
 }
@@ -81,7 +84,7 @@ fun PillScreenshot() {
     ScreenshotAppTheme {
         PaddedPreview {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(text = "Selected", icon = Icons.Default.Lock, selected = true) {}
+                Pill(text = "Selected", icon = actionIcon(ActionGlyph.LOCK), selected = true) {}
                 Pill(text = "Emoji", emoji = "A", selected = false) {}
             }
         }
@@ -136,9 +139,9 @@ fun InfoTableScreenshot() {
 fun SheetContainerScreenshot() {
     ScreenshotAppTheme {
         PaddedPreview {
-            SheetContainer {
-                ButtonNav(Icons.Default.Edit, "Edit profile")
-                ButtonNav(Icons.Default.Lock, "Security")
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                ButtonNav(actionIcon(ActionGlyph.PEN_LINE), "Edit profile")
+                ButtonNav(actionIcon(ActionGlyph.LOCK), "Security")
             }
         }
     }
@@ -170,7 +173,7 @@ fun PrivateKeyEditorScreenshot() {
 fun PrimaryRoomCellScreenshot() {
     ScreenshotAppTheme {
         PaddedPreview {
-            PrimaryRoomCell(sampleRoom().copy(latestTopic = 12, lastRead = 3))
+            PrimaryRoomCell(sampleRoom().copy(joinedTime = fixedTime(), latestTopic = 12, lastRead = 3))
         }
     }
 }
@@ -257,14 +260,14 @@ fun WideRoomRowScreenshot() {
         RoomRowContent(
             sampleRoom().copy(
                 name = "A room with a long name that should wrap cleanly",
+                joinedTime = fixedTime(),
                 latestTopic = 12,
                 lastRead = 3,
             ),
             CommunityInfo.EMPTY.copy(name = "Design community"),
             true,
             Modifier.padding(20.dp),
-            { Icon(Icons.Default.Groups, null, Modifier.size(60.dp)) },
-            {},
+            { Icon(navigationIcon(NavigationGlyph.USERS), null, Modifier.size(60.dp)) },
         )
     }
 }
@@ -324,7 +327,7 @@ fun HomeNavigationScreenshot() {
                 "World",
                 "Communities",
                 "Rooms",
-            ).map { NavRoute("/${it.lowercase()}", Icons.Default.Groups, it) }
+            ).map { NavRoute("/${it.lowercase()}", navigationIcon(NavigationGlyph.USERS), it) }
         AdaptiveSectionScaffold(rememberPagerState { 3 }, routes, true, search = { page, compact ->
             Text(
                 routes[page].label,
@@ -347,7 +350,7 @@ fun CommunityGridScreenshot() {
             items(12) { index ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Groups, null, Modifier.size(50.dp))
+                        Icon(navigationIcon(NavigationGlyph.USERS), null, Modifier.size(50.dp))
                         Text("Community ${index + 1}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -369,8 +372,7 @@ fun LargeTextRoomRowScreenshot() {
             null,
             true,
             Modifier.padding(20.dp),
-            { Icon(Icons.Default.Groups, null, Modifier.size(60.dp)) },
-            {},
+            { Icon(navigationIcon(NavigationGlyph.USERS), null, Modifier.size(60.dp)) },
         )
     }
 }
@@ -406,8 +408,7 @@ fun ActivityRoomRowScreenshot() {
                 null,
                 maxWidth >= 760.dp,
                 Modifier.padding(20.dp),
-                { Icon(Icons.Default.Groups, null, Modifier.size(60.dp)) },
-                {},
+                { Icon(navigationIcon(NavigationGlyph.USERS), null, Modifier.size(60.dp)) },
                 RoomActivityPreview(
                     room,
                     42,
@@ -482,6 +483,126 @@ fun AdaptiveEditorScreenshot() {
         AdaptiveEditorLayout(preview = { Text("Rendered topic preview", Modifier.padding(20.dp)) }) {
             Text("Raw / Block", Modifier.padding(20.dp))
             BasicTextField("Draft topic content", {}, Modifier.fillMaxSize().padding(20.dp))
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390, heightDp = 600)
+@Composable
+fun ReadingRefreshFailureCompactScreenshot() {
+    ReadingRefreshFixture()
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 1100, heightDp = 700)
+@Composable
+fun ReadingRefreshFailureWideScreenshot() {
+    ReadingRefreshFixture()
+}
+
+@Composable
+private fun ReadingRefreshFixture() {
+    ScreenshotAppTheme {
+        Column(Modifier.fillMaxSize()) {
+            Text("Community", Modifier.padding(24.dp), style = MaterialTheme.typography.headlineSmall)
+            androidx.compose.material3.HorizontalDivider()
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
+                Text(
+                    "Existing content remains in the same position",
+                    Modifier.padding(horizontal = 24.dp, vertical = 64.dp),
+                )
+                com.storyteller_f.alphaheart.client.compose_core.components.CachedRefreshIndicator(
+                    com.storyteller_f.alphaheart.client.core.LoadingState.Error(IllegalStateException("offline")),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390)
+@Composable
+fun ReadingIconMenuScreenshot() {
+    ScreenshotAppTheme {
+        PaddedPreview {
+            com.storyteller_f.alphaheart.client.compose_core.components.IconActionMenu {
+                ButtonNav(actionIcon(ActionGlyph.PEN_LINE), "Edit")
+                ButtonNav(navigationIcon(NavigationGlyph.USERS), "Members")
+                ButtonNav(actionIcon(ActionGlyph.SETTINGS), "Settings")
+                ButtonNav(actionIcon(ActionGlyph.LOCK), "Privacy")
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390, heightDp = 260)
+@Preview(showBackground = true, widthDp = 1000, heightDp = 260)
+@Composable
+fun ReadingControlsScreenshot() {
+    ScreenshotAppTheme {
+        Column(Modifier.padding(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReadingOutlinedButton({}) { Text("Search") }
+                ReadingButton({}) { Text("Save") }
+            }
+            ReadingTabRow {
+                ReadingTab(true, {}) { Text("All") }
+                ReadingTab(false, {}) { Text("Posters") }
+            }
+            ReadingOutlinedTextField("Retained draft", {}, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390, heightDp = 500)
+@Preview(showBackground = true, widthDp = 1280, heightDp = 500)
+@Preview(
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 500,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun ReadingLabeledFormScreenshot() {
+    ScreenshotAppTheme {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            ReadingOutlinedTextField("Retained draft", {}, Modifier.fillMaxWidth(), label = { Text("Name") })
+            com.storyteller_f.alphaheart.app.components.ReadingSelect(
+                "Member policy",
+                "open",
+                listOf("open" to "Open", "invite" to "Invite Only"),
+                {},
+                Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390, heightDp = 600)
+@Preview(showBackground = true, widthDp = 1280, heightDp = 600)
+@Composable
+fun ReadingCreateCommunityScreenshot() {
+    ScreenshotAppTheme {
+        com.storyteller_f.alphaheart.app.pages.community.CommunityComposeInternal()
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 390, heightDp = 600)
+@Preview(showBackground = true, widthDp = 1280, heightDp = 600)
+@Composable
+fun ReadingAuthLayoutScreenshot() {
+    ScreenshotAppTheme {
+        com.storyteller_f.alphaheart.client.compose_core.components.ReadingAuthLayout("Sign in") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReadingButton({}) { Text("Use private key") }
+                ReadingOutlinedButton({}) { Text("Session history") }
+            }
+            ReadingOutlinedButton({}) { Text("Create an identity") }
         }
     }
 }

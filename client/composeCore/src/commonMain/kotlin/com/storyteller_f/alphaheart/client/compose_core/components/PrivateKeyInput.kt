@@ -11,19 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +26,21 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import com.storyteller_f.alphaheart.client.compose_core.CoreStrings
 import com.storyteller_f.alphaheart.client.compose_core.Res
+import com.storyteller_f.alphaheart.client.compose_core.account_address_label
+import com.storyteller_f.alphaheart.client.compose_core.address_not_set
+import com.storyteller_f.alphaheart.client.compose_core.auth.ACCOUNT_ADDRESS_DESCRIPTION
 import com.storyteller_f.alphaheart.client.compose_core.cancel
 import com.storyteller_f.alphaheart.client.compose_core.confirm
 import com.storyteller_f.alphaheart.client.compose_core.copy
 import com.storyteller_f.alphaheart.client.compose_core.edit_private_key
 import com.storyteller_f.alphaheart.client.compose_core.generate
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.notifications.LocalToaster
+import com.storyteller_f.alphaheart.client.compose_core.p256_security_warning
 import com.storyteller_f.alphaheart.client.compose_core.private_key
 import com.storyteller_f.alphaheart.client.compose_core.utils.appiumSemantics
+import com.storyteller_f.alphaheart.client.compose_core.utils.copyText
 import com.storyteller_f.result.onSuccess
 import com.storyteller_f.shared.getAlgo
 import com.storyteller_f.shared.model.AlgoType
@@ -52,6 +50,11 @@ import io.github.vinceglb.filekit.dialogs.openFilePicker
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingBasicAlertDialog as BasicAlertDialog
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingIcon as Icon
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingIconButton as IconButton
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingOutlinedTextField as OutlinedTextField
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTextButton as TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,18 +87,28 @@ fun PrivateKeyInput(
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                address.orEmpty(),
-                modifier =
-                Modifier.weight(1f).appiumSemantics(
-                    description = address?.let { ACCOUNT_ADDRESS_DESCRIPTION },
-                    text = address,
-                ),
-            )
+            Column(Modifier.weight(1f)) {
+                val addressLabel = stringResource(Res.string.account_address_label)
+                val displayAddress = address ?: stringResource(Res.string.address_not_set)
+                Text(
+                    addressLabel,
+                    modifier = Modifier.appiumSemantics(text = addressLabel),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    displayAddress,
+                    modifier =
+                    Modifier.appiumSemantics(
+                        description = address?.let { ACCOUNT_ADDRESS_DESCRIPTION },
+                        text = displayAddress,
+                    ),
+                )
+            }
             IconButton({
                 showDialog = true
             }, modifier = Modifier.appiumSemantics(description = stringResource(Res.string.edit_private_key))) {
-                Icon(Icons.Default.Edit, stringResource(Res.string.edit_private_key))
+                Icon(actionIcon(ActionGlyph.PEN_LINE), stringResource(Res.string.edit_private_key))
             }
         }
     }
@@ -109,8 +122,6 @@ fun PrivateKeyInput(
         }
     }
 }
-
-private const val ACCOUNT_ADDRESS_DESCRIPTION = "account address"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,6 +163,7 @@ fun PrivateKeyEditor(
     onConfirmEncryptionPrivateKey: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
+    var currentAlgo by remember { mutableStateOf(algo) }
     var currentKey by remember { mutableStateOf(privateKey) }
     var currentEncryptionKey by remember { mutableStateOf(encryptionPrivateKey.orEmpty()) }
     Column(
@@ -159,20 +171,20 @@ fun PrivateKeyEditor(
     ) {
         Text(stringResource(Res.string.edit_private_key), style = MaterialTheme.typography.titleMedium)
 
-        AlgoTypeSelector(algo) {
-            onAlgoChange(it)
+        AlgoTypeSelector(currentAlgo) {
+            currentAlgo = it
         }
 
         // 警告提示紧跟算法选择器显示
-        if (algo == AlgoType.P256) {
+        if (currentAlgo == AlgoType.P256) {
             Text(
-                "P256 算法不够安全，可能面临未来被解密的风险",
+                stringResource(Res.string.p256_security_warning),
                 color = androidx.compose.ui.graphics.Color.Red,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
 
-        PrivateKeyTools(currentKey, enableRandom, algo) {
+        PrivateKeyTools(currentKey, enableRandom, currentAlgo) {
             currentKey = it
         }
 
@@ -190,8 +202,8 @@ fun PrivateKeyEditor(
             maxLines = 5,
         )
 
-        if (algo == AlgoType.DILITHIUM) {
-            PrivateKeyTools(currentEncryptionKey, enableRandom, algo) {
+        if (currentAlgo == AlgoType.DILITHIUM) {
+            PrivateKeyTools(currentEncryptionKey, enableRandom, currentAlgo) {
                 currentEncryptionKey = it
             }
 
@@ -214,8 +226,9 @@ fun PrivateKeyEditor(
                 Text(stringResource(Res.string.cancel))
             }
             TextButton(onClick = {
+                onAlgoChange(currentAlgo)
                 onConfirmPrivateKey(currentKey)
-                if (algo == AlgoType.DILITHIUM) {
+                if (currentAlgo == AlgoType.DILITHIUM) {
                     onConfirmEncryptionPrivateKey(currentEncryptionKey)
                 } else {
                     onConfirmEncryptionPrivateKey("")
@@ -241,7 +254,7 @@ fun PrivateKeyTools(currentKey: String, enableRandom: Boolean, algo: AlgoType, o
                 }
             }
         }) {
-            Icon(Icons.Default.FileOpen, CoreStrings.selectFile())
+            Icon(actionIcon(ActionGlyph.FOLDER_OPEN), CoreStrings.selectFile())
         }
         if (enableRandom) {
             IconButton(onClick = {
@@ -251,7 +264,7 @@ fun PrivateKeyTools(currentKey: String, enableRandom: Boolean, algo: AlgoType, o
                     }
                 }
             }) {
-                Icon(Icons.Default.Casino, stringResource(Res.string.generate))
+                Icon(actionIcon(ActionGlyph.DICES), stringResource(Res.string.generate))
             }
         }
 
@@ -260,7 +273,7 @@ fun PrivateKeyTools(currentKey: String, enableRandom: Boolean, algo: AlgoType, o
                 clipboard.copyText(currentKey, toast)
             }
         }) {
-            Icon(Icons.Default.ContentCopy, stringResource(Res.string.copy))
+            Icon(actionIcon(ActionGlyph.COPY), stringResource(Res.string.copy))
         }
     }
 }

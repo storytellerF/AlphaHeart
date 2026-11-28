@@ -26,61 +26,32 @@ import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import com.storyteller_f.alphaheart.client.compose_core.media.BrowserMediaHost
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaControlActions
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaSnapshot
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaSurfaceLayout
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaVolumeControl
+import com.storyteller_f.alphaheart.client.compose_core.media.PixelFrame
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
+import com.storyteller_f.alphaheart.client.compose_core.media.WasmBitmapOwner
+import com.storyteller_f.alphaheart.client.compose_core.media.WasmTextureRenderer
+import com.storyteller_f.alphaheart.client.compose_core.media.createHost
+import com.storyteller_f.alphaheart.client.compose_core.media.profileMediaFrames
+import com.storyteller_f.alphaheart.client.compose_core.media.recordPixelStage
+import com.storyteller_f.alphaheart.client.compose_core.media.toControlState
+import com.storyteller_f.alphaheart.client.compose_core.media.updateBitmapFrame
+import com.storyteller_f.alphaheart.client.compose_core.media.useGpuTextures
 import org.jetbrains.skia.Bitmap
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorSpace
-import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.ImageInfo
-import org.jetbrains.skia.webext.installPixelsFromArrayBuffer
-import org.jetbrains.skiko.ExperimentalSkikoApi
-import org.khronos.webgl.ArrayBuffer
 import kotlin.js.ExperimentalWasmJsInterop
-import kotlin.js.JsAny
-import kotlin.js.Promise
-
-@JsModule("wasm-media-host")
-private external fun createHost(
-    url: String,
-    onState: (MediaSnapshot) -> Unit,
-    onFrame: (PixelFrame) -> Boolean,
-    autoStart: Boolean,
-    path: String,
-): BrowserMediaHost
-
-private external interface BrowserMediaHost : JsAny {
-    fun start(): Promise<JsAny?>
-    fun togglePlayback(): Promise<JsAny?>
-    fun seek(time: Double): Promise<JsAny?>
-    fun setVolume(volume: Double, muted: Boolean)
-    fun failRendering()
-    fun close(): Promise<JsAny?>
-}
-
-private external interface MediaSnapshot : JsAny {
-    val status: String
-    val position: Double
-    val duration: Double
-    val volume: Double
-    val muted: Boolean
-    val error: String
-}
-
-internal external interface PixelFrame : JsAny {
-    val generation: Int
-    val timestamp: Double
-    val pixels: ArrayBuffer
-    val width: Int
-    val height: Int
-}
 
 @Composable
-internal fun WasmMediaPlayer(item: RemoteMediaItem, modifier: Modifier, video: Boolean) {
+internal fun WasmMediaPlayer(
+    item: RemoteMediaItem,
+    modifier: Modifier,
+    video: Boolean,
+    layout: MediaSurfaceLayout = MediaSurfaceLayout.Bounded,
+    loadOnPlay: Boolean = false,
+) {
     val gpu = remember { useGpuTextures() }
     val profiling = remember { profileMediaFrames() }
     val textureRenderer = remember(item.url, gpu) { if (gpu && video) WasmTextureRenderer() else null }
@@ -105,7 +76,7 @@ internal fun WasmMediaPlayer(item: RemoteMediaItem, modifier: Modifier, video: B
     }
     DisposableEffect(host) {
         textureRenderer?.setFailureHandler { host.failRendering() }
-        host.start()
+        if (!loadOnPlay) host.start()
         onDispose {
             host.close()
             bitmapOwner.close()
@@ -113,19 +84,27 @@ internal fun WasmMediaPlayer(item: RemoteMediaItem, modifier: Modifier, video: B
         }
     }
     SideEffect { bitmapOwner.retain(bitmap) }
-    val actions = rememberBrowserMediaActions(host) { state }
-    val surfaceModifier = if (video) modifier else modifier.fillMaxWidth().heightIn(min = 224.dp)
+    val actions = rememberBrowserMediaActions(host, loadOnPlay) { state }
+    val surfaceModifier =
+        if (video) {
+            modifier
+        } else {
+            modifier.fillMaxWidth().heightIn(
+                min = if (item.cover == null) 64.dp else 224.dp,
+            )
+        }
     key(item.url) {
         MediaPlayerSurface(
             item.title ?: item.name,
-            state.toControlState(),
+            state.toControlState(loadOnPlay),
             actions,
             surfaceModifier,
             video,
             sourceUrl = item.url,
             artwork = item.cover?.url,
+            layout = layout,
         ) {
-            WasmMediaFrame(item, bitmap, textureRenderer, host)
+            WasmMediaFrame(bitmap, textureRenderer, host)
         }
     }
 }
@@ -133,30 +112,30 @@ internal fun WasmMediaPlayer(item: RemoteMediaItem, modifier: Modifier, video: B
 @Composable
 private fun rememberBrowserMediaActions(
     host: BrowserMediaHost,
+    loadOnPlay: Boolean,
     readSnapshot: () -> MediaSnapshot?,
 ): MediaControlActions {
     val snapshot = rememberUpdatedState(readSnapshot)
-    return remember(host) {
+    return remember(host, loadOnPlay) {
         val volume = MediaVolumeControl { level, muted -> host.setVolume(level.toDouble(), muted) }
+        val togglePlayback: () -> Unit = {
+            if (loadOnPlay) host.togglePlaybackOnDemand() else host.togglePlayback()
+        }
         MediaControlActions(
-            { host.togglePlayback() },
+            togglePlayback,
             { host.seek(it) },
             volume::setVolume,
             {
                 val state = snapshot.value()
                 volume.toggleMute(state?.volume?.toFloat() ?: 1f, state?.muted ?: false)
             },
+            retry = togglePlayback.takeIf { loadOnPlay },
         )
     }
 }
 
 @Composable
-private fun WasmMediaFrame(
-    item: RemoteMediaItem,
-    frame: Bitmap?,
-    textureRenderer: WasmTextureRenderer?,
-    host: BrowserMediaHost,
-) {
+private fun WasmMediaFrame(frame: Bitmap?, textureRenderer: WasmTextureRenderer?, host: BrowserMediaHost) {
     if (textureRenderer != null) {
         Canvas(Modifier.fillMaxSize()) {
             textureRenderer.draw(drawContext.canvas.skiaCanvas, size) { host.failRendering() }
@@ -164,78 +143,5 @@ private fun WasmMediaFrame(
     } else if (frame != null) {
         val composeImage = remember(frame) { frame.asComposeImageBitmap() }
         Image(composeImage, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-    } else {
-        AsyncImage(item.cover?.url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }
-}
-
-@OptIn(ExperimentalSkikoApi::class)
-private suspend fun PixelFrame.toSkiaBitmap(): Bitmap {
-    val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.UNPREMUL, ColorSpace.sRGB)
-    val bitmap = Bitmap()
-    return try {
-        check(bitmap.installPixelsFromArrayBuffer(info, pixels, info.minRowBytes)) { "Cannot install media pixels" }
-        bitmap.setImmutable()
-    } catch (failure: Throwable) {
-        bitmap.close()
-        throw failure
-    }
-}
-
-private fun useGpuTextures(): Boolean =
-    js(
-        "new URLSearchParams(globalThis.location.search).get('mediaPath') === 'gpu-texture'",
-    )
-
-private suspend fun BrowserMediaHost.updateBitmapFrame(
-    frame: PixelFrame?,
-    profiling: Boolean,
-    publish: (Bitmap?) -> Unit,
-) {
-    try {
-        installMediaBitmap(frame, profiling, publish)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Throwable) {
-        currentCoroutineContext().ensureActive()
-        failRendering()
-    }
-}
-
-private suspend fun installMediaBitmap(frame: PixelFrame?, profiling: Boolean, publish: (Bitmap?) -> Unit) {
-    if (frame == null) {
-        publish(null)
-        return
-    }
-    if (profiling) recordPixelStage("begin", frame.timestamp)
-    val decoded = withContext(NonCancellable) { frame.toSkiaBitmap() }
-    try {
-        currentCoroutineContext().ensureActive()
-        publish(decoded)
-        if (profiling) recordPixelStage("published", frame.timestamp)
-    } catch (cancelled: CancellationException) {
-        decoded.close()
-        if (profiling) recordPixelStage("cancelled", frame.timestamp)
-        throw cancelled
-    }
-}
-
-@JsFun("(stage, timestamp) => { performance.mark('media.rgba.' + stage, {detail:{timestamp}}); }")
-private external fun recordPixelStage(stage: String, timestamp: Double)
-
-private fun profileMediaFrames(): Boolean =
-    js("new URLSearchParams(globalThis.location.search).get('mediaProfile') === 'true'")
-
-private fun MediaSnapshot?.toControlState(): MediaControlState {
-    val status = this?.status ?: "loading"
-    return MediaControlState(
-        playing = status in listOf("playing", "buffering"),
-        loading = status in listOf("loading", "buffering"),
-        failed = !this?.error.isNullOrEmpty(),
-        enabled = status in listOf("playing", "buffering", "paused", "ended"),
-        position = this?.position ?: 0.0,
-        duration = this?.duration ?: 0.0,
-        volume = this?.volume?.toFloat() ?: 1f,
-        muted = this?.muted == true || this?.volume == 0.0,
-    )
 }
