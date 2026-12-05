@@ -84,7 +84,7 @@ kotlin {
         }
         named("webMain") {
             kotlin.srcDir(prepareSources.map { it.destinationDir.resolve("webMain") })
-            dependencies { api("org.jetbrains.kotlinx:kotlinx-browser:0.5.0") }
+            dependencies { api("org.jetbrains.kotlinx:kotlinx-browser:0.6.1") }
         }
         wasmJsMain {
             kotlin.srcDir(prepareSources.map { it.destinationDir.resolve("wasmJsMain") })
