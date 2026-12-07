@@ -6,6 +6,7 @@ package com.storyteller_f.alphaheart.app.pages.room
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,11 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,11 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
-import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,61 +49,67 @@ import com.storyteller_f.alphaheart.app.pages.ActivityMessageContent
 import com.storyteller_f.alphaheart.app.pages.RememberUnreadBadgeRefresh
 import com.storyteller_f.alphaheart.app.pages.community.CommunityIconWithDialog
 import com.storyteller_f.alphaheart.app.pages.roomActivityDescription
-import com.storyteller_f.alphaheart.app.room_community
+import com.storyteller_f.alphaheart.app.previews.RoomCellPreviewProvider
 import com.storyteller_f.alphaheart.app.room_members
-import com.storyteller_f.alphaheart.app.room_no_community
 import com.storyteller_f.alphaheart.app.room_read_only
 import com.storyteller_f.alphaheart.app.room_status
 import com.storyteller_f.alphaheart.app.room_unread
 import com.storyteller_f.alphaheart.app.rooms
-import com.storyteller_f.alphaheart.client.compose_core.components.LayoutDefaults
+import com.storyteller_f.alphaheart.app.semantics.roomCellSemantics
+import com.storyteller_f.alphaheart.client.compose_core.CoreStrings
+import com.storyteller_f.alphaheart.client.compose_core.components.CommunityIcon
 import com.storyteller_f.alphaheart.client.compose_core.components.RoomIcon
 import com.storyteller_f.alphaheart.client.compose_core.components.StateView
-import com.storyteller_f.alphaheart.client.compose_core.components.bottomAppending
-import com.storyteller_f.alphaheart.client.compose_core.components.pagingItems
 import com.storyteller_f.alphaheart.client.compose_core.components.rememberCommonDialogController
-import com.storyteller_f.alphaheart.client.compose_core.components.topPrepend
+import com.storyteller_f.alphaheart.client.compose_core.paging.bottomAppending
+import com.storyteller_f.alphaheart.client.compose_core.paging.pagingItems
+import com.storyteller_f.alphaheart.client.compose_core.paging.topPrepend
 import com.storyteller_f.alphaheart.client.compose_core.utils.appiumSemantics
 import com.storyteller_f.shared.model.CommunityInfo
 import com.storyteller_f.shared.model.RoomInfo
 import kotlinx.coroutines.flow.filter
 import org.jetbrains.compose.resources.stringResource
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingBadge as Badge
 
 @Composable
 fun MyRoomsPage() {
-    val viewModel = createJoinedRoomsViewModel()
-    RoomList(viewModel)
+    RoomList(createJoinedRoomsViewModel(), showAid = false)
 }
 
 @Composable
-fun RoomList(roomsViewModel: RoomListViewModel, onClick: ((RoomInfo) -> Unit)? = null) {
+fun RoomList(roomsViewModel: RoomListViewModel, onClick: ((RoomInfo) -> Unit)? = null, showAid: Boolean = true) {
     val activities by roomsViewModel.previews.rows.collectAsStateWithLifecycle()
     val events = LocalGlobalDialog.current.context.events
     val refreshEvents = remember(events) { events.filter { it.changesRoomActivity() } }
     val refreshBadge = RememberUnreadBadgeRefresh()
     val listState = rememberLazyListState()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 760.dp
-        Column(Modifier.fillMaxSize()) {
-            if (wide) RoomTableHeader()
-            StateView(
-                roomsViewModel,
-                Modifier.weight(1f).fillMaxWidth(),
-                onRefresh = refreshBadge,
-                refreshEvents = refreshEvents,
-            ) { items ->
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = LayoutDefaults.contentPadding,
-                    verticalArrangement = LayoutDefaults.pagingVerticalArrangement,
-                ) {
-                    topPrepend(items.loadState)
-                    pagingItems(items, { it.id }) { index ->
-                        val room = items[index]
-                        PrimaryRoomCell(room, onClick, wide, activities[room?.id])
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        StateView(
+            roomsViewModel,
+            Modifier.fillMaxSize(),
+            onRefresh = refreshBadge,
+            refreshEvents = refreshEvents,
+        ) { items ->
+            BoxWithConstraints(Modifier.widthIn(max = 740.dp).fillMaxSize()) {
+                val wide = maxWidth >= 760.dp
+                Column(Modifier.fillMaxSize()) {
+                    if (wide) RoomTableHeader()
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
+                    ) {
+                        topPrepend(items.loadState, items::retry)
+                        pagingItems(items, { it.id }) { index ->
+                            val room = items[index]
+                            Column {
+                                PrimaryRoomCell(room, onClick, wide, activities[room?.id], showAid)
+                                if (index < items.itemCount - 1) HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                            }
+                        }
+                        bottomAppending(items.loadState, items::retry)
                     }
-                    bottomAppending(items.loadState)
                 }
             }
         }
@@ -117,6 +123,7 @@ fun PrimaryRoomCell(
     onClick: ((RoomInfo) -> Unit)? = null,
     wide: Boolean = false,
     activity: RoomActivityPreview? = null,
+    showAid: Boolean = true,
 ) {
     val appNavFactory = LocalAppNavFactory.current
     val currentRoom = activity?.room ?: roomInfo
@@ -130,16 +137,17 @@ fun PrimaryRoomCell(
     RoomCellInternal(
         currentRoom,
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer, shape)
+            .background(MaterialTheme.colorScheme.background, shape)
             .clip(shape)
             .clickable { openRoom?.invoke() }
-            .padding(10.dp)
+            .padding(horizontal = 20.dp, vertical = 20.dp)
             .roomCellSemantics(
                 label = currentRoom?.name,
                 onClick = openRoom,
             ),
         wide,
         activity,
+        showAid,
     )
 }
 
@@ -150,20 +158,13 @@ fun UnboundedRoomCell(@PreviewParameter(RoomCellPreviewProvider::class) roomInfo
     RoomCellInternal(roomInfo, modifier)
 }
 
-class RoomCellPreviewProvider : PreviewParameterProvider<RoomInfo> {
-    override val values: Sequence<RoomInfo>
-        get() =
-            sequenceOf(
-                RoomInfo.EMPTY.copy(name = "Room Name", latestTopic = 1, lastRead = 0),
-            )
-}
-
 @Composable
 private fun RoomCellInternal(
     roomInfo: RoomInfo?,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
     activity: RoomActivityPreview? = null,
+    showAid: Boolean = true,
 ) {
     val communityInfo =
         roomInfo?.communityId?.let { communityId ->
@@ -175,15 +176,15 @@ private fun RoomCellInternal(
     val roomShown by roomDialog.shown
     val communityDialog = rememberCommonDialogController()
     val communityShown by communityDialog.shown
-    BadgedBox(badge = {
-        if (!wide && activity == null && roomInfo?.hasUnread == true) Badge(containerColor = Color.Red)
-    }) {
-        RoomRowContent(roomInfo, communityInfo, wide, modifier, {
-            RoomIconWithDialog(roomInfo, showDialog = roomShown, updateDialog = roomDialog::update)
-        }, {
-            CommunityIconWithDialog(communityInfo, communityShown, onClickIcon = communityDialog::update)
-        }, activity)
-    }
+    RoomRowContent(roomInfo, communityInfo, wide, modifier, {
+        RoomIconWithDialog(
+            roomInfo,
+            showDialog = roomShown,
+            updateDialog = roomDialog::update,
+        )
+    }, activity, showAid, communityIcon = {
+        CommunityIconWithDialog(communityInfo, communityShown, 22.dp, onClickIcon = communityDialog::update)
+    })
 }
 
 /** Pure room presentation; callers provide navigation-aware icons outside screenshot fixtures. */
@@ -194,8 +195,9 @@ fun RoomRowContent(
     wide: Boolean,
     modifier: Modifier = Modifier,
     roomIcon: @Composable () -> Unit,
-    communityIcon: @Composable () -> Unit,
     activity: RoomActivityPreview? = null,
+    showAid: Boolean = false,
+    communityIcon: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier.appiumSemantics(text = roomActivityDescription(roomInfo?.name.orEmpty(), activity)),
@@ -203,53 +205,66 @@ fun RoomRowContent(
     ) {
         roomIcon()
         Column(Modifier.weight(1f).padding(start = 8.dp, end = 12.dp)) {
-            Text(
-                roomInfo?.name.orEmpty(),
-                Modifier.appiumSemantics(text = roomInfo?.name),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (activity != null) ActivityMessageContent(activity.message)
-        }
-        if (wide) {
-            Text(
-                communityInfo?.name ?: if (roomInfo?.communityId == null) {
-                    stringResource(Res.string.room_no_community)
-                } else {
-                    "—"
-                },
-                Modifier.weight(0.8f).padding(end = 12.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(roomInfo?.memberCount?.toString().orEmpty(), Modifier.width(88.dp))
-            Text(
-                if (roomInfo?.readOnly == true) stringResource(Res.string.room_read_only) else "—",
-                Modifier.width(100.dp),
-                maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Box(Modifier.width(64.dp), contentAlignment = Alignment.Center) {
-                if (activity?.unreadCount?.let { it > 0 } ?: (roomInfo?.hasUnread == true)) {
-                    Badge {
-                        val label = activity?.unreadCount?.toString() ?: stringResource(Res.string.room_unread)
-                        Text(label, Modifier.appiumSemantics(text = label))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    roomInfo?.name.orEmpty(),
+                    Modifier.weight(1f, fill = false).appiumSemantics(text = roomInfo?.name),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (communityInfo != null) {
+                    if (communityIcon != null) {
+                        communityIcon()
+                    } else {
+                        CommunityIcon(communityInfo, 22.dp, false) {}
                     }
                 }
             }
-        } else {
-            if (roomInfo?.communityId != null) communityIcon()
-            if (activity != null && activity.unreadCount > 0) {
-                Badge {
-                    Text(
-                        activity.unreadCount.toString(),
-                        Modifier.appiumSemantics(text = activity.unreadCount.toString()),
-                    )
-                }
+            if (showAid && roomInfo != null && roomInfo.aid.isNotBlank()) {
+                Text(CoreStrings.aid(roomInfo.aid), style = MaterialTheme.typography.bodySmall)
             }
+            if (activity?.message != null) ActivityMessageContent(activity.message)
         }
+        RoomRowMetadata(roomInfo, wide, activity)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.RoomRowMetadata(
+    roomInfo: RoomInfo?,
+    wide: Boolean,
+    activity: RoomActivityPreview?,
+) {
+    if (wide) {
+        Text(roomInfo?.memberCount?.toString().orEmpty(), Modifier.width(88.dp))
+        Text(
+            if (roomInfo?.readOnly == true) stringResource(Res.string.room_read_only) else "—",
+            Modifier.width(100.dp),
+            maxLines = 2,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.Center) {
+            RoomUnreadBadge(roomInfo, activity)
+        }
+    } else {
+        RoomUnreadBadge(roomInfo, activity)
+    }
+}
+
+@Composable
+private fun RoomUnreadBadge(roomInfo: RoomInfo?, activity: RoomActivityPreview?) {
+    val count = activity?.unreadCount
+    if (count != null && count > 0) {
+        val label = count.toString()
+        Badge { Text(label, Modifier.appiumSemantics(text = label)) }
+    } else if (count == null && roomInfo?.isJoined == true && roomInfo.hasUnread) {
+        val label = stringResource(Res.string.room_unread)
+        Badge { Text(label, Modifier.appiumSemantics(text = label)) }
     }
 }
 
@@ -258,11 +273,6 @@ private fun RoomTableHeader() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Spacer(Modifier.width(68.dp))
         Text(stringResource(Res.string.rooms), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-        Text(
-            stringResource(Res.string.room_community),
-            Modifier.weight(0.8f),
-            style = MaterialTheme.typography.labelMedium,
-        )
         Text(
             stringResource(Res.string.room_members),
             Modifier.width(88.dp).appiumSemantics(text = stringResource(Res.string.room_members)),
@@ -286,7 +296,7 @@ fun RoomIconWithDialog(
     roomInfo: RoomInfo?,
     showDialog: Boolean,
     width: Dp = 60.dp,
-    setClickEvent: Boolean = false,
+    setClickEvent: Boolean = true,
     updateDialog: (Boolean) -> Unit,
 ) {
     RoomIcon(roomInfo, width, setClickEvent, updateDialog)

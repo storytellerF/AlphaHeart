@@ -16,11 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlayerService
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
 import io.github.aakira.napier.Napier
 import kotlin.uuid.ExperimentalUuidApi
 
 @Composable
-actual fun AudioViewEmbed(remoteMediaItem: RemoteMediaItem) {
+actual fun AudioViewEmbed(remoteMediaItem: RemoteMediaItem, loadOnPlay: Boolean) {
     MediaPlayerEmbed(remoteMediaItem) { playingSession, localMediaPlaySession ->
         AudioPlayer(playingSession, localMediaPlaySession, remoteMediaItem)
     }
@@ -29,13 +33,6 @@ actual fun AudioViewEmbed(remoteMediaItem: RemoteMediaItem) {
 @Composable
 actual fun AudioViewFilled(remoteMediaItem: RemoteMediaItem) {
     MediaPlayerFilled(remoteMediaItem) { playingSession, localMediaPlaySession ->
-        AudioPlayer(playingSession, localMediaPlaySession, remoteMediaItem, fill = true)
-    }
-}
-
-@Composable
-actual fun AudioViewFullScreen(remoteMediaItem: RemoteMediaItem) {
-    MediaPlayerFullScreen(remoteMediaItem) { playingSession, localMediaPlaySession ->
         AudioPlayer(playingSession, localMediaPlaySession, remoteMediaItem, fill = true)
     }
 }
@@ -57,7 +54,16 @@ private fun AudioPlayer(
     }
     val ratio = Rational(16, 9)
     val pipModifier = Modifier.androidPipMode(enablePip, ratio)
-    Box(modifier = if (fill) pipModifier.fillMaxSize() else pipModifier.fillMaxWidth().heightIn(min = 224.dp)) {
+    Box(
+        modifier =
+        if (fill) {
+            pipModifier.fillMaxSize()
+        } else {
+            pipModifier.fillMaxWidth().heightIn(
+                min = if (remoteMediaItem.cover == null) 64.dp else 224.dp,
+            )
+        },
+    ) {
         when {
             player == null -> PlayerWaiting(localMediaPlaySession, remoteMediaItem, video = false)
 

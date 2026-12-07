@@ -4,26 +4,25 @@
 
 package com.storyteller_f.alphaheart.app.pages.community
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,15 +42,15 @@ import com.storyteller_f.alphaheart.app.common.createJoinedCommunitiesWithPoster
 import com.storyteller_f.alphaheart.app.common.hasRouteFlow
 import com.storyteller_f.alphaheart.app.community_view_all
 import com.storyteller_f.alphaheart.app.community_view_poster
-import com.storyteller_f.alphaheart.app.pages.AdaptiveItemGrid
+import com.storyteller_f.alphaheart.app.components.CommunityPoster
+import com.storyteller_f.alphaheart.client.compose_core.CoreStrings
 import com.storyteller_f.alphaheart.client.compose_core.common.PagingViewModel
-import com.storyteller_f.alphaheart.client.compose_core.components.CommunityPoster
-import com.storyteller_f.alphaheart.client.compose_core.components.LayoutDefaults
 import com.storyteller_f.alphaheart.client.compose_core.components.StateView
-import com.storyteller_f.alphaheart.client.compose_core.components.bottomAppending
-import com.storyteller_f.alphaheart.client.compose_core.components.pagingItems
 import com.storyteller_f.alphaheart.client.compose_core.components.rememberCommonDialogController
-import com.storyteller_f.alphaheart.client.compose_core.components.topPrepend
+import com.storyteller_f.alphaheart.client.compose_core.paging.bottomAppending
+import com.storyteller_f.alphaheart.client.compose_core.paging.pagingItems
+import com.storyteller_f.alphaheart.client.compose_core.paging.topPrepend
+import com.storyteller_f.alphaheart.client.compose_core.theme.LayoutDefaults
 import com.storyteller_f.alphaheart.client.compose_core.utils.appiumSemantics
 import com.storyteller_f.shared.model.CommunityInfo
 import dev.chrisbanes.haze.hazeEffect
@@ -60,6 +60,8 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTab as Tab
+import com.storyteller_f.alphaheart.client.compose_core.components.ReadingTabRow as PrimaryTabRow
 
 @Composable
 fun MyCommunitiesPage() {
@@ -72,14 +74,17 @@ fun MyCommunitiesPage() {
                     stringResource(Res.string.community_view_all),
                     stringResource(Res.string.community_view_poster),
                 )
-            PrimaryTabRow(
-                pagerState.currentPage,
-                modifier = if (maxWidth >= 640.dp) Modifier.widthIn(max = 320.dp) else Modifier,
-            ) {
+            val tabPadding =
+                if (maxWidth <= 600.dp) {
+                    PaddingValues(start = 14.dp, top = 20.dp, end = 14.dp)
+                } else {
+                    PaddingValues(start = 30.dp, top = 30.dp, end = 30.dp)
+                }
+            PrimaryTabRow(Modifier.fillMaxWidth(), contentPadding = tabPadding) {
                 tabs.forEachIndexed { i, label ->
                     Tab(selected = pagerState.currentPage == i, onClick = {
                         scope.launch { pagerState.scrollToPage(i) }
-                    }) { Text(label, modifier = Modifier.padding(vertical = 12.dp)) }
+                    }) { Text(label) }
                 }
             }
         }
@@ -94,24 +99,56 @@ fun MyCommunitiesPage() {
 
 @Composable
 fun CommunityCellList(onClick: ((CommunityInfo) -> Unit)? = null) {
-    val cellViewModel = createJoinedCommunitiesViewModel()
-    CommunityList(cellViewModel, onClick)
+    CommunityRows(createJoinedCommunitiesViewModel(), onClick)
+}
+
+@Composable
+fun CommunityRows(
+    viewModel: PagingViewModel<CommunityInfo>,
+    onClick: ((CommunityInfo) -> Unit)? = null,
+    insetTop: Boolean = false,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxWidth <= 600.dp
+        val horizontalPadding = if (compact) 14.dp else 30.dp
+        val sectionTopPadding = if (compact) 20.dp else 30.dp
+        StateView(viewModel, Modifier.fillMaxSize()) { items ->
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding =
+                PaddingValues(
+                    start = horizontalPadding,
+                    top = if (insetTop) sectionTopPadding else 0.dp,
+                    end = horizontalPadding,
+                ),
+            ) {
+                topPrepend(items.loadState, items::retry)
+                pagingItems(items, { it.id }) { index ->
+                    Column {
+                        CommunityCell(items[index], onClick = onClick)
+                        if (index < items.itemCount - 1) HorizontalDivider()
+                    }
+                }
+                bottomAppending(items.loadState, items::retry)
+            }
+        }
+    }
 }
 
 @Composable
 fun CommunityPosterGrid(onClick: ((CommunityInfo) -> Unit)? = null) {
     val posterViewModel = createJoinedCommunitiesWithPosterViewModel()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val posterWidth = if (maxWidth >= 600.dp) 180.dp else 128.dp
+        val posterWidth = 160.dp
         StateView(posterViewModel, modifier = Modifier.fillMaxSize()) { items ->
             LazyVerticalGrid(
-                GridCells.Adaptive(minSize = posterWidth),
+                if (maxWidth >= 600.dp) GridCells.FixedSize(posterWidth) else GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = LayoutDefaults.contentPadding,
                 horizontalArrangement = LayoutDefaults.pagingHorizontalArrangement,
                 verticalArrangement = LayoutDefaults.pagingVerticalArrangement,
             ) {
-                topPrepend(items.loadState)
+                topPrepend(items.loadState, items::retry)
                 pagingItems(
                     items,
                     { it.id.toString() },
@@ -121,19 +158,8 @@ fun CommunityPosterGrid(onClick: ((CommunityInfo) -> Unit)? = null) {
                         CommunityGrid(info, 0.dp, onClick)
                     }
                 }
-                bottomAppending(items.loadState)
+                bottomAppending(items.loadState, items::retry)
             }
-        }
-    }
-}
-
-@Composable
-fun CommunityList(communitiesViewModel: PagingViewModel<CommunityInfo>, onClick: ((CommunityInfo) -> Unit)? = null) {
-    StateView(communitiesViewModel, modifier = Modifier.fillMaxSize()) { items ->
-        AdaptiveItemGrid {
-            topPrepend(items.loadState)
-            pagingItems(items, { it.id }) { index -> CommunityCell(items[index], false, onClick) }
-            bottomAppending(items.loadState)
         }
     }
 }
@@ -143,6 +169,7 @@ fun CommunityList(communitiesViewModel: PagingViewModel<CommunityInfo>, onClick:
 fun CommunityGrid(communityInfo: CommunityInfo?, padding: Dp, onClick: ((CommunityInfo) -> Unit)? = null) {
     val appNavFactory = LocalAppNavFactory.current
     val hazeState = rememberHazeState()
+    val dialog = rememberCommonDialogController()
     Box(modifier = Modifier.fillMaxWidth().padding(end = padding)) {
         val shape = RoundedCornerShape(14.dp)
         Box(
@@ -170,17 +197,18 @@ fun CommunityGrid(communityInfo: CommunityInfo?, padding: Dp, onClick: ((Communi
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (communityInfo != null) {
-                    val commonDialogController = rememberCommonDialogController()
-                    val shown by commonDialogController.shown
-                    CommunityIconWithDialog(communityInfo, shown, 30.dp, onClickIcon = commonDialogController::update)
-                    Text(
-                        communityInfo.name,
-                        Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    CommunityIconWithDialog(communityInfo, dialog.shown.value, 30.dp, onClickIcon = dialog::update)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            communityInfo.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (communityInfo.aid.isNotBlank()) {
+                            Text(CoreStrings.aid(communityInfo.aid), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
@@ -218,29 +246,37 @@ fun CommunityCell(
             val shape = RoundedCornerShape(10.dp)
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer, shape)
                 .clip(shape)
-                .clickable(!isCommunityPage) {
+                .clickable(openCommunity != null && (!isCommunityPage || onClick != null)) {
                     openCommunity?.invoke()
                 }
-                .padding(10.dp)
+                .padding(20.dp)
                 .appiumSemantics(
                     text = communityInfo?.name,
-                    onClick = openCommunity.takeUnless { isCommunityPage },
+                    onClick = openCommunity.takeUnless { isCommunityPage && onClick == null },
                 )
         },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val commonDialogController = rememberCommonDialogController()
         val shown by commonDialogController.shown
-        CommunityIconWithDialog(communityInfo, shown, 50.dp, onClickIcon = commonDialogController::update)
-        Text(
-            communityInfo?.name.orEmpty(),
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            style = MaterialTheme.typography.labelSmall,
-        )
+        CommunityIconWithDialog(communityInfo, shown, 40.dp, onClickIcon = commonDialogController::update)
+        Column(Modifier.weight(1f)) {
+            Text(
+                communityInfo?.name.orEmpty(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Normal,
+            )
+            communityInfo?.aid?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    CoreStrings.aid(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

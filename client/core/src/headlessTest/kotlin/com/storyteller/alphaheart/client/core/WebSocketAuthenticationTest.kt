@@ -6,6 +6,7 @@ package com.storyteller.alphaheart.client.core
 
 import com.storyteller_f.alphaheart.client.core.AuthKey
 import com.storyteller_f.alphaheart.client.core.ConstPassHolder
+import com.storyteller_f.alphaheart.client.core.LoadingState
 import com.storyteller_f.alphaheart.client.core.RawUserPass
 import com.storyteller_f.alphaheart.client.core.RawUserPassInfo
 import com.storyteller_f.alphaheart.client.core.ServerErrorException
@@ -14,12 +15,17 @@ import com.storyteller_f.alphaheart.client.core.UserSessionModel
 import com.storyteller_f.alphaheart.client.core.WebSocketClientImpl
 import com.storyteller_f.shared.model.UserInfo
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -63,6 +69,46 @@ internal class WebSocketAuthenticationTest {
             runCurrent()
             assertEquals(6, attempts)
             assertTrue(!model.sessionExpired.value)
+        }
+
+    @Test
+    fun fetchErrorDuringSessionCheckKeepsConnectionOwnerAliveUntilRetry() =
+        runTest {
+            val fetchError = Error("Fail to fetch")
+            var sessionChecks = 0
+            val model = UserSessionModel()
+            model.updateUser(UserInfo.EMPTY)
+            val socket =
+                WebSocketClientImpl(
+                    model,
+                    pass(),
+                    buildConnection = { _, _ ->
+                        sessionChecks++
+                        if (sessionChecks == 1) throw fetchError
+                        throw ServerErrorException(HttpStatusCode.Unauthorized, "expired", Exception("session expired"))
+                    },
+                    onMessage = { _, _ -> },
+                )
+            val connectionJob = backgroundScope.launch { socket.connectWebSocket() }
+
+            try {
+                runCurrent()
+                assertEquals(1, sessionChecks)
+                assertSame(fetchError, assertIs<LoadingState.Error>(socket.connectionHandler.state.value).e)
+                assertTrue(connectionJob.isActive)
+                assertFalse(model.sessionExpired.value)
+                assertSame(UserInfo.EMPTY, model.userHandler.data.value)
+
+                socket.retryConnection()
+                runCurrent()
+
+                assertEquals(2, sessionChecks)
+                assertTrue(model.sessionExpired.value)
+                assertNull(model.userHandler.data.value)
+                assertTrue(connectionJob.isActive)
+            } finally {
+                connectionJob.cancelAndJoin()
+            }
         }
 
     private fun pass() =

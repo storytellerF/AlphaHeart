@@ -4,11 +4,11 @@
 
 package com.storyteller_f.alphaheart.app.pages.file
 
-import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -19,8 +19,16 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.savedstate.serialization.SavedStateConfiguration
+import com.storyteller_f.alphaheart.app.navigation.FileExplorerRoute
+import com.storyteller_f.alphaheart.app.navigation.FilePagerPosition
+import com.storyteller_f.alphaheart.app.navigation.availableFileRoute
+import com.storyteller_f.alphaheart.app.navigation.fileExplorerRoute
+import com.storyteller_f.alphaheart.app.navigation.normalizeFileExplorerHistory
+import com.storyteller_f.alphaheart.app.navigation.restoreFilePage
+import com.storyteller_f.alphaheart.app.navigation.selectFileExplorerRoute
+import com.storyteller_f.alphaheart.app.navigation.settleIdleFilePage
 import com.storyteller_f.alphaheart.app.pages.AdaptiveSectionScaffold
-import com.storyteller_f.alphaheart.client.compose_core.components.NavRoute
+import com.storyteller_f.alphaheart.client.compose_core.navigation.NavRoute
 import com.storyteller_f.alphaheart.client.compose_core.utils.BindBrowserNavigation
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -60,9 +68,11 @@ internal fun FileExplorerNavigation(
     floatingActionButton: @Composable () -> Unit = {},
     section: @Composable (FileExplorerRoute) -> Unit,
 ) {
-    val initialRoute = backStack.last()
+    require(routes.isNotEmpty()) { "File navigation requires an uploaded-files route" }
+    val availablePaths = routes.map { it.path }.toSet()
+    val initialRoute = availableFileRoute(backStack.lastOrNull(), availablePaths)
     val initialPage = routes.indexOfFirst { it.path == initialRoute.toString() }
-    val pagerState = rememberPagerState(initialPage = initialPage) { routes.size }
+    val pagerState = key(availablePaths) { rememberPagerState(initialPage = initialPage) { routes.size } }
     BindFileExplorerPager(backStack, pagerState, routes, initialRoute)
     AdaptiveSectionScaffold(
         pagerState = pagerState,
@@ -75,8 +85,6 @@ internal fun FileExplorerNavigation(
     ) { page -> section(fileExplorerRoute(routes[page].path)) }
 }
 
-private data class FilePagerPosition(val route: NavKey, val page: Int, val scrolling: Boolean)
-
 @Composable
 private fun BindFileExplorerPager(
     backStack: NavBackStack<NavKey>,
@@ -84,13 +92,27 @@ private fun BindFileExplorerPager(
     routes: List<NavRoute>,
     initialRoute: NavKey,
 ) {
-    LaunchedEffect(backStack, pagerState) {
-        var route = initialRoute
+    val availablePaths = routes.map { it.path }.toSet()
+    LaunchedEffect(backStack, pagerState, availablePaths) {
+        var route: NavKey = normalizeFileExplorerHistory(backStack, availablePaths)
         var page = routes.indexOfFirst { it.path == route.toString() }
-        snapshotFlow { FilePagerPosition(backStack.last(), pagerState.settledPage, pagerState.isScrollInProgress) }
+        if (route != initialRoute) pagerState.restoreFilePage(page)
+        snapshotFlow {
+            FilePagerPosition(
+                backStack.toList(),
+                pagerState.settledPage,
+                pagerState.isScrollInProgress,
+                pagerState.currentPageOffsetFraction,
+            )
+        }
             .collect { position ->
-                if (position.route != route) {
-                    route = position.route
+                val selectedRoute = position.history.lastOrNull()
+                if (selectedRoute == null || position.history.any { it.toString() !in availablePaths }) {
+                    route = normalizeFileExplorerHistory(backStack, availablePaths)
+                    page = routes.indexOfFirst { it.path == route.toString() }
+                    pagerState.restoreFilePage(page)
+                } else if (selectedRoute != route) {
+                    route = selectedRoute
                     page = routes.indexOfFirst { it.path == route.toString() }
                     // Browser navigation wins over an obsolete drag, without publishing a new route.
                     pagerState.restoreFilePage(page)
@@ -98,30 +120,10 @@ private fun BindFileExplorerPager(
                     page = position.page
                     selectFileExplorerRoute(backStack, routes[page].path)
                     route = backStack.last()
+                } else if (!position.scrolling && position.offsetFraction != 0f) {
+                    // Accessibility ScrollBy can stop between pages without a fling to settle it.
+                    pagerState.settleIdleFilePage(page)
                 }
             }
     }
-}
-
-private fun selectFileExplorerRoute(backStack: NavBackStack<NavKey>, path: String) {
-    val target = fileExplorerRoute(path)
-    if (backStack.last() != target) {
-        val index = backStack.indexOf(target)
-        if (index >= 0) {
-            repeat(backStack.size - index - 1) { backStack.removeLastOrNull() }
-        } else {
-            backStack.add(target)
-        }
-    }
-}
-
-private fun fileExplorerRoute(path: String): FileExplorerRoute =
-    when (path) {
-        "/upload-record" -> FileExplorerRoute.UploadRecord
-        "/download-record" -> FileExplorerRoute.DownloadRecord
-        else -> FileExplorerRoute.Uploaded
-    }
-
-private suspend fun PagerState.restoreFilePage(page: Int) {
-    scroll(MutatePriority.PreventUserInput) { updateCurrentPage(page) }
 }

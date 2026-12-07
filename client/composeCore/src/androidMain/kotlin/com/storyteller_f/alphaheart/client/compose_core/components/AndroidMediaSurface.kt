@@ -6,9 +6,6 @@ package com.storyteller_f.alphaheart.client.compose_core.components
 
 import android.app.PictureInPictureParams
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +14,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.media3.session.MediaController
 import com.storyteller_f.alphaheart.client.compose_core.Res
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.icons.actionIcon
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPlayerService
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaPlaySession
+import com.storyteller_f.alphaheart.client.compose_core.media.MediaSurfaceLayout
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
+import com.storyteller_f.alphaheart.client.compose_core.media.findActivity
 import com.storyteller_f.alphaheart.client.compose_core.media_pip
 import com.storyteller_f.alphaheart.client.compose_core.media_playlist
 import org.jetbrains.compose.resources.stringResource
@@ -32,6 +37,7 @@ internal fun AndroidMediaSurface(
     modifier: Modifier,
     video: Boolean = true,
     controlsVisible: Boolean = true,
+    layout: MediaSurfaceLayout = MediaSurfaceLayout.Bounded,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val state by rememberMediaControls(player)
@@ -46,16 +52,17 @@ internal fun AndroidMediaSurface(
                 contentDescription =
                     "${if (video) "video" else "audio"} playback ${item.name}: ${if (state.playing) "playing" else "paused"}"
             },
-            video, controlsVisible, sourceUrl = item.url, artwork = item.cover?.url, menuContent = { dismiss ->
-                DropdownMenuItem(text = { Text(stringResource(Res.string.media_playlist)) }, onClick = {
+            video, controlsVisible, sourceUrl = item.url, artwork = item.cover?.url, layout = layout,
+            menuContent = { dismiss ->
+                ButtonNav(actionIcon(ActionGlyph.LIST_RTL), stringResource(Res.string.media_playlist)) {
                     dismiss()
                     showPlaylist = true
-                }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, null) })
+                }
                 if (service.enablePip) {
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.media_pip)) }, onClick = {
+                    ButtonNav(actionIcon(ActionGlyph.PICTURE_IN_PICTURE), stringResource(Res.string.media_pip)) {
                         dismiss()
                         context.findActivity().enterPictureInPictureMode(PictureInPictureParams.Builder().build())
-                    }, leadingIcon = { Icon(Icons.Default.PictureInPicture, null) })
+                    }
                 }
             }, content = content,
         )

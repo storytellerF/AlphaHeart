@@ -4,10 +4,8 @@
 
 package com.storyteller_f.alphaheart.client.compose_core.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.hrm.latex.renderer.Latex
@@ -17,13 +15,20 @@ import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.highlightedCodeFence
 import com.storyteller.alphaheart.client.composecore.markdown.MermaidBlock
 import com.storyteller_f.alphaheart.client.compose_core.Res
-import com.storyteller_f.alphaheart.client.compose_core.preview
+import com.storyteller_f.alphaheart.client.compose_core.binary_file
+import com.storyteller_f.alphaheart.client.compose_core.icons.ActionGlyph
+import com.storyteller_f.alphaheart.client.compose_core.markdown.CodeFenceKind
+import com.storyteller_f.alphaheart.client.compose_core.markdown.codeFenceKind
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalMediaPreviewAction
+import com.storyteller_f.alphaheart.client.compose_core.media.LocalResourceDownloadFile
+import com.storyteller_f.alphaheart.client.compose_core.media.RemoteMediaItem
 import com.storyteller_f.alphaheart.client.compose_core.utils.appiumSemantics
 import com.storyteller_f.shared.commonJson
 import com.storyteller_f.shared.model.FileInfo
 import com.storyteller_f.shared.utils.MarkdownObject
 import com.storyteller_f.shared.utils.getLang
 import com.storyteller_f.shared.utils.readCodeFence
+import nl.jacobras.humanreadable.HumanReadable
 import org.jetbrains.compose.resources.stringResource
 import kotlin.collections.get
 
@@ -46,28 +51,6 @@ fun CustomCodeFence(
         CodeFenceKind.OBJECT -> ObjectBlock(modal, mediaList, onClick)
         CodeFenceKind.CODE -> HighlightCodeBlock(modal)
     }
-}
-
-internal enum class CodeFenceKind {
-    REF,
-    MATH,
-    MERMAID,
-    ASCIIDOC,
-    OBJECT,
-    CODE,
-}
-
-internal fun codeFenceKind(language: String): CodeFenceKind {
-    val kind =
-        when (language) {
-            "com.storyteller_f.alphaheart", "c.s.a", "csa" -> CodeFenceKind.REF
-            "math" -> CodeFenceKind.MATH
-            "mermaid" -> CodeFenceKind.MERMAID
-            "asciidoc" -> CodeFenceKind.ASCIIDOC
-            "object" -> CodeFenceKind.OBJECT
-            else -> CodeFenceKind.CODE
-        }
-    return kind
 }
 
 @Composable
@@ -98,10 +81,6 @@ private fun FileObjectBlock(
         HighlightCodeBlock(modal)
         return
     }
-    if (contentType == FileInfo.PDF_CONTENT_TYPE) {
-        PdfViewBlock(mediaInfo, onClick)
-        return
-    }
     if (!contentType.startsWith("audio") && !contentType.startsWith("video/")) {
         UploadedFileAction(mediaInfo, onClick)
         return
@@ -116,22 +95,35 @@ private fun FileObjectBlock(
             cover = coverInfo,
             title = obj.title,
         )
-    Column {
-        UploadedFileAction(mediaInfo, onClick)
+    CompositionLocalProvider(
+        LocalMediaPreviewAction provides { onClick(mediaInfo) },
+        LocalResourceDownloadFile provides mediaInfo,
+    ) {
         if (contentType.startsWith("video/")) {
             VideoViewEmbed(obj1)
         } else {
-            AudioViewEmbed(obj1)
+            AudioViewEmbed(obj1, loadOnPlay = true)
         }
     }
 }
 
 @Composable
 private fun UploadedFileAction(info: FileInfo, onClick: (FileInfo) -> Unit) {
+    val pdf = info.contentType == FileInfo.PDF_CONTENT_TYPE
+    val type =
+        when (info.contentType) {
+            "application/octet-stream" -> stringResource(Res.string.binary_file)
+            else -> info.contentType
+        }
     val open = { onClick(info) }
-    TextButton(open, Modifier.appiumSemantics(description = "open file ${info.name}", onClick = open)) {
-        Text("${stringResource(Res.string.preview)}: ${info.name}")
-    }
+    DocumentMarker(
+        title = info.name,
+        details = if (pdf) "PDF" else "$type · ${HumanReadable.fileSize(info.size)}",
+        glyph = if (pdf) ActionGlyph.FILE_TEXT_RTL else ActionGlyph.FILE,
+        modifier = if (pdf) Modifier.appiumSemantics(testTag = "uploaded-pdf-attachment") else Modifier,
+        onOpen = open,
+        openDescription = "open file ${info.name}",
+    )
 }
 
 @Composable
