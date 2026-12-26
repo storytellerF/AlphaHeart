@@ -11,8 +11,8 @@ import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.tasks.Kotlin2JsCompile
 
 plugins {
-    kotlin("multiplatform") version "2.4.21"
-    kotlin("jvm") version "2.4.21" apply false
+    kotlin("multiplatform") version "2.5.0"
+    kotlin("jvm") version "2.5.0" apply false
 }
 group = "org.jetbrains.skiko"
 version = "0.150.2-media1"
@@ -84,7 +84,7 @@ kotlin {
         }
         named("webMain") {
             kotlin.srcDir(prepareSources.map { it.destinationDir.resolve("webMain") })
-            dependencies { api("org.jetbrains.kotlinx:kotlinx-browser:0.5.0") }
+            dependencies { api("org.jetbrains.kotlinx:kotlinx-browser:0.6.1") }
         }
         wasmJsMain {
             kotlin.srcDir(prepareSources.map { it.destinationDir.resolve("wasmJsMain") })
