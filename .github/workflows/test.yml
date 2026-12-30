@@ -2,21 +2,8 @@ name: Test
 
 on:
   pull_request:
-    branches: [ "main" ]
-    paths:
-      - '.github/workflows/test.yml'
-      - 'app/**'
-      - 'shared/**'
-      - 'scripts/**'
-      - 'gradle/**'
-      - 'client/**'
-      - 'api/**'
-      - 'panel/**'
-      - 'backend/**'
-      - 'cloud/**'
-      - 'bot/**'
-      - 'bgscripts/**'
-      - '*.kts'
+    branches: [main]
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,7 +11,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,11 +26,67 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
           cache-cleanup: on-success
+
+      - name: Install Linux keyring, WebRTC and image dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dbus-daemon gnome-keyring libsecret-1-0 libsecret-tools \
+            libavif-dev fonts-dejavu-core fonts-noto-cjk meson ninja-build \
+            libasound2t64 libpulse0 libpipewire-0.3-0t64 libgbm1 libegl1 libgl1 \
+            libx11-6 libxcomposite1 libxfixes3 libxtst6 libxrandr2 libxdamage1 libxext6
+
+      - name: Install variable Serif font and HarfBuzz for OpenPDF tests
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o NotoSerifSC-VF.ttf \
+            https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/Variable/TTF/Subset/NotoSerifSC-VF.ttf
+          echo '5326cfb097e3ab26fcb39329752b5c0a439bf8d5c4649520e4b492939c352a09  NotoSerifSC-VF.ttf' | sha256sum -c -
+          install -Dm644 NotoSerifSC-VF.ttf "$HOME/.fonts/NotoSerifSC-VF.ttf"
+
+          # CFF2 downgrading requires HarfBuzz 13. Ubuntu 24.04 ships 8.3.0.
+          curl -fsSL --retry 3 -o hb.tar.xz \
+            https://github.com/harfbuzz/harfbuzz/releases/download/13.0.0/harfbuzz-13.0.0.tar.xz
+          echo '1626ebc763d28f4bcca1531fef42e92ca995d45f8ad90ad2ae0b5d1a567fe67a  hb.tar.xz' | sha256sum -c -
+          tar -xf hb.tar.xz
+          meson setup hb-build harfbuzz-13.0.0 --prefix="$RUNNER_TEMP/hb" --libdir=lib \
+            --buildtype=plain -Dauto_features=disabled -Dsubset=enabled -Dtests=disabled -Dutilities=disabled
+          meson compile -C hb-build -j 2
+          meson install -C hb-build --no-rebuild
+
+      - name: Prepare MinIO for Testcontainers
+        run: |
+          # Docker Hub no longer serves the release used by the storage tests.
+          version=$(sed -n 's/.*const val MINIO = "minio\/minio:\(RELEASE\.[0-9TZ-]*\)".*/\1/p' \
+            backend/core/src/main/kotlin/com/storyteller_f/alphaheart/backend/core/Connection.kt)
+          [[ "$version" =~ ^RELEASE\.[0-9TZ-]+$ ]]
+          # Keep the test image but discard the Go build layers before Gradle runs.
+          builder=$(docker buildx create --driver docker-container)
+          trap 'docker buildx rm "$builder"' EXIT
+          docker buildx build --builder "$builder" --load --build-arg "MINIO_VERSION=$version" \
+            -t "minio/minio:$version" - < minio.Dockerfile
 
       - name: Compile
         run: ./gradlew compileAllNoRelease --console=plain
 
       - name: Static check
         run: ./gradlew detekt --console=plain
+
+      - name: Run unit tests with an isolated keyring
+        run: |
+          # Tests need a new process inside D-Bus. Release the compiler daemon first.
+          ./gradlew --stop
+          df -h /
+          free -h
+          export XDG_DATA_HOME="$RUNNER_TEMP/test-data"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/test-runtime"
+          install -d -m 700 "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          dbus-run-session -- bash -eo pipefail <<'TEST'
+          openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets
+          printf 'probe' | secret-tool store --label=CI purpose readiness
+          secret-tool clear purpose readiness
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/hb/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./gradlew check --console=plain --no-daemon --max-workers=2 -PunitTest.maxParallelForks=1
+          TEST

@@ -138,7 +138,7 @@ class MarkdownTest {
             ```
             
             ```object
-            {"name":"imag.png","contentType":"image/png"}
+            {"name":"imag.png"}
             ```
             """.trimIndent(),
             message,

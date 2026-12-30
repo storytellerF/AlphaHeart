@@ -6,6 +6,7 @@ package fonts
 
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import com.storyteller_f.alphaheart.app.common.DownloadFileLease
 import com.storyteller_f.alphaheart.app.common.Downloader
 import com.storyteller_f.alphaheart.app.common.FileEngine
@@ -43,7 +44,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-class DownloaderTest {
+class DownloaderTest : PlatformHeadlessTest() {
     @Test
     fun databaseCompletionPublishesReadableExtractedFonts() =
         runTest {

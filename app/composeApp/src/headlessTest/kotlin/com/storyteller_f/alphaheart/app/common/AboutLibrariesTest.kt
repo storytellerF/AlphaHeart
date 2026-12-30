@@ -5,6 +5,7 @@
 package com.storyteller_f.alphaheart.app.common
 
 import com.mikepenz.aboutlibraries.Libs
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import com.storyteller_f.alphaheart.app.Res
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -13,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalResourceApi::class)
-class AboutLibrariesTest {
+class AboutLibrariesTest : PlatformHeadlessTest() {
     @Test
     fun bundledDefinitionsContainDependenciesAndLicenses() =
         runTest {

@@ -1,0 +1,20 @@
+name: Main build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/test.yml
+
+  package:
+    needs: checks
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: read
+    secrets: inherit

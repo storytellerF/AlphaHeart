@@ -4,6 +4,7 @@
 
 package fonts
 
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import com.storyteller_f.alphaheart.app.common.createFileEngine
 import com.storyteller_f.alphaheart.app.common.write
 import com.storyteller_f.alphaheart.app.pages.community.CommunityFontDownload
@@ -24,7 +25,7 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class PublicFontGenerationTest {
+class PublicFontGenerationTest : PlatformHeadlessTest() {
     @Test
     fun skippedIntermediateSnapshotsStillRebuildTheNewGenerationOnce() =
         runTest {

@@ -5,6 +5,7 @@
 package com.storyteller_f.alphaheart.app.common
 
 import com.mikepenz.aboutlibraries.Libs
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,7 +17,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AboutLibrariesHostTest {
+class AboutLibrariesHostTest : PlatformHeadlessTest() {
     @Test
     fun resourceFailureCanBeRetried() =
         runTest {

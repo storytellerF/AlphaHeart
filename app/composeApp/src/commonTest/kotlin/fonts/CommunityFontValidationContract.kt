@@ -4,6 +4,7 @@
 
 package fonts
 
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import com.storyteller_f.alphaheart.app.common.createFileEngine
 import com.storyteller_f.alphaheart.app.pages.community.CommunityFontBundle
 import com.storyteller_f.alphaheart.app.pages.community.CommunityFontDownload
@@ -23,7 +24,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** Shared cases exercise the production download/metadata/platform/preload publication boundary. */
-abstract class CommunityFontValidationContract {
+abstract class CommunityFontValidationContract : PlatformHeadlessTest() {
     protected abstract suspend fun prepareFontEngine()
 
     @Test

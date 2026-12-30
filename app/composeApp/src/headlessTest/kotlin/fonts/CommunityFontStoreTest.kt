@@ -4,6 +4,7 @@
 
 package fonts
 
+import com.storyteller_f.alphaheart.app.PlatformHeadlessTest
 import com.storyteller_f.alphaheart.app.pages.community.CommunityFontState
 import com.storyteller_f.alphaheart.app.pages.community.fontFileKey
 import com.storyteller_f.alphaheart.app.pages.community.observeCommunityFont
@@ -30,8 +31,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class CommunityFontStoreTest {
-    private val fontFixture = CommunityFontFixture()
+class CommunityFontStoreTest : PlatformHeadlessTest() {
+    private val fontFixture by lazy { CommunityFontFixture() }
 
     @AfterTest
     fun cleanFontFiles() = runTest { fontFixture.close() }

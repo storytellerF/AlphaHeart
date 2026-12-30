@@ -27,6 +27,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,7 +41,8 @@ class Test {
             val lock = Mutex()
             var initial401Count = 0
             val retryCookies = mutableListOf<String?>()
-            val userPass = CountingUserPass(initialResponsesReleased)
+            val allowRefresh = CompletableDeferred<Unit>()
+            val userPass = CountingUserPass(allowRefresh)
             val passHolder =
                 SimplePassHolder().also {
                     it.updateState(ClientSessionState.Success(userPass))
@@ -58,12 +61,17 @@ class Test {
                     }
                 }
 
-            val responses =
+            val requests =
                 List(3) {
                     async {
                         client.get("https://example.test/resource/$it").bodyAsText()
                     }
-                }.awaitAll()
+                }
+            initialResponsesReleased.await()
+            // Let all three 401 handlers reach the refresh gate before the leader can finish.
+            testScheduler.runCurrent()
+            allowRefresh.complete(Unit)
+            val responses = requests.awaitAll()
 
             assertEquals(listOf("ok", "ok", "ok"), responses)
             assertEquals(1, userPass.signatureCount)
@@ -71,7 +79,7 @@ class Test {
             assertEquals("user_session=success", retryCookies.last())
         }
 
-    private fun buildSingleFlightTestClient(
+    private fun TestScope.buildSingleFlightTestClient(
         manager: UserSessionModel,
         passHolder: SimplePassHolder,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
@@ -85,6 +93,7 @@ class Test {
             storage = AcceptAllCookiesStorage()
         }
         engine {
+            dispatcher = StandardTestDispatcher(testScheduler)
             addHandler(handler)
         }
     }
@@ -120,13 +129,13 @@ class Test {
     }
 }
 
-private class CountingUserPass(private val initialResponsesReleased: CompletableDeferred<Unit>) : UserPass {
+private class CountingUserPass(private val allowRefresh: CompletableDeferred<Unit>) : UserPass {
     var signatureCount = 0
         private set
 
     override suspend fun signature(data: String): CustomResult<String, CredentialError> {
         signatureCount += 1
-        initialResponsesReleased.await()
+        allowRefresh.await()
         return CustomResult.success("signature-$signatureCount")
     }
 
